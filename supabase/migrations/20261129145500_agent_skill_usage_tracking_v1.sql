@@ -18,6 +18,7 @@ create index if not exists agent_skill_usage_owner_created_idx
  on public.agent_skill_usage(owner_id,created_at desc);
 create index if not exists agent_skill_usage_skill_created_idx
  on public.agent_skill_usage(skill_id,created_at desc);
+create index if not exists agent_skill_usage_run_idx on public.agent_skill_usage(run_id);
 alter table public.agent_skill_usage enable row level security;
 drop policy if exists "Owners can read their own skill usage" on public.agent_skill_usage;
 create policy "Owners can read their own skill usage"
