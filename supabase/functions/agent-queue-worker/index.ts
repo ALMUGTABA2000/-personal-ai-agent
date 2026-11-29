@@ -125,11 +125,11 @@ Deno.serve(async (req: Request) => {
     if (!plan) throw new Error("PLANNER_UNAVAILABLE: " + lastError);
     const allowed = new Set(["create_project", "create_task", "list_projects", "list_tasks", "complete_task", "save_memory", "list_memories", "list_skills", "propose_skill"]);
     if (!Array.isArray(plan.steps) || plan.steps.length > 8 || !Array.isArray(plan.approvals || [])) {
-      throw new Error("INVALID_PLAN_SHAPE");
+      throw new Error("INVALID_PLAN_SHAPE:steps=" + Array.isArray(plan.steps) + ",approvals=" + Array.isArray(plan.approvals || []));
     }
-    if (plan.steps.some((s: any) => !s || !allowed.has(s.tool) || !s.args || typeof s.args !== "object" || Array.isArray(s.args))) {
-      throw new Error("UNSAFE_OR_INVALID_PLAN");
-    }
+    const invalidSteps = plan.steps.filter((s: any) => !s || !allowed.has(s.tool) || !s.args || typeof s.args !== "object" || Array.isArray(s.args))
+      .map((s: any) => ({ tool: String(s?.tool || ""), argsType: typeof s?.args, argsArray: Array.isArray(s?.args), hasArgs: !!s?.args }));
+    if (invalidSteps.length) throw new Error("UNSAFE_OR_INVALID_PLAN:" + JSON.stringify(invalidSteps).slice(0, 500));
 
     const results: string[] = [];
     for (const item of plan.steps) {
