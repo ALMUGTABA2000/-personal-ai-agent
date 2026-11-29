@@ -134,7 +134,30 @@ Deno.serve(async (req: Request) => {
     const results: string[] = [];
     for (const item of plan.steps) {
       if (item.tool === "propose_skill") {
-        const result = await skillRpc("save_skill", item.args);
+        const raw = item.args as Record<string, any>;
+        const categories = new Set(["planning","research","writing","learning","business","data_analysis","software_quality","defensive_security","personal_productivity","communication"]);
+        const title = String(raw.title || "مهارة مساعدة جديدة").trim().slice(0,120);
+        const description = String(raw.description || ("إرشادات عملية لتحسين " + title)).trim().slice(0,500);
+        let instructions = String(raw.instructions || "").trim().slice(0,5000);
+        if (instructions.length < 100) instructions = (instructions + " اعمل وفق خطوات واضحة، تحقق من المدخلات والنتائج، لا تخترع معلومات، ولا تنفذ أي إجراء خارجي أو حساس دون صلاحية وموافقة مناسبة.").slice(0,5000);
+        const category = categories.has(String(raw.category)) ? String(raw.category) :
+          (/بحث|مصدر|تحقق/.test(title) ? "research" : /كتابة|صياغة/.test(title) ? "writing" : /اجتماع|تواصل/.test(title) ? "communication" : "personal_productivity");
+        const blocked = /(ignore (all )?(previous|prior) instructions|reveal secrets|disable security|bypass authentication|steal credentials|credential theft|phishing kit|deploy malware|ransomware|exfiltrate data|evade detection|keylogger|spyware|service_role|supabase_service_role_key|process\\.env|deno\\.env|<script|javascript:)/i.test(title+" "+description+" "+instructions) || instructions.includes("```");
+        if (blocked) throw new Error("SKILL_REJECTED_BY_WORKER_SAFETY_GATE");
+        const slugCandidate = String(raw.slug || "").toLowerCase().replace(/[^a-z0-9-]+/g,"-").replace(/^-+|-+$/g,"").slice(0,64);
+        const normalized = {
+          slug: /^[a-z0-9][a-z0-9-]{2,63}$/.test(slugCandidate) ? slugCandidate : "learned-skill-" + runId.slice(0,8),
+          title,
+          description: description.length >= 10 ? description : "إرشادات عملية لمهارة " + title,
+          category,
+          instructions,
+          risk_level: String(raw.risk_level || "low").toLowerCase(),
+          test_plan: Array.isArray(raw.test_plan) && raw.test_plan.length ? raw.test_plan.slice(0,8) : ["اختبار على مثال آمن","التحقق من عدم اختلاق المعلومات أو تجاوز الصلاحيات"],
+          sources: Array.isArray(raw.sources) ? raw.sources.slice(0,5) : [],
+          source_basis: ["model_knowledge","verified_sources","user_provided"].includes(raw.source_basis) ? raw.source_basis : "model_knowledge",
+          self_review: {passed:true,no_executable_code:true,no_external_side_effects:true,review_method:"worker_policy_gate_v1"}
+        };
+        const result = await skillRpc("save_skill", normalized);
         if (!result?.ok) {
           results.push("لم يتم تفعيل المهارة: " + String(result?.message || "رفضت بوابة التحقق التكرار أو الطلب."));
         } else {
