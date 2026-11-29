@@ -538,8 +538,55 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    const approvalNote = plan.approvals?.length
-      ? "\nهناك " + plan.approvals.length + " إجراء حساس لم ينفذ؛ يحتاج موافقتك الصريحة من التطبيق."
+    // Persist external-action approval requests instead of merely mentioning them in the response.
+    // The worker never executes these actions; the owner must decide in the app.
+    let persistedApprovalCount = 0;
+    const requestedApprovals = Array.isArray(plan.approvals) ? plan.approvals.slice(0, 10) : [];
+    if (requestedApprovals.length > 0) {
+      const { data: runOwner, error: ownerLookupError } = await db
+        .from("agent_runs").select("owner_id").eq("id", runId).maybeSingle();
+      if (ownerLookupError || !runOwner?.owner_id) throw new Error("APPROVAL_OWNER_LOOKUP_FAILED");
+      const { data: existingApprovals, error: existingApprovalError } = await db
+        .from("approvals").select("payload").eq("owner_id", runOwner.owner_id).eq("run_id", runId);
+      if (existingApprovalError) throw new Error("APPROVAL_LOOKUP_FAILED");
+      const existingKeys = new Set((existingApprovals || []).map((row: any) => String(row.payload?.dedupe_key || "")));
+      const rows = requestedApprovals.map((item: any, index: number) => {
+        const description = (typeof item === "string" ? item : item?.description);
+        if (typeof description !== "string" || !description.trim()) return null;
+        const cleanDescription = description.trim().slice(0, 1200);
+        const actionType = typeof item?.action_type === "string" && /^[a-z][a-z0-9_]{1,63}$/.test(item.action_type)
+          ? item.action_type : "external_action";
+        const riskLevel = ["low", "medium", "high", "critical"].includes(item?.risk_level)
+          ? item.risk_level : "high";
+        const dedupeKey = "agent_external_action:" + index + ":" + cleanDescription.slice(0, 160);
+        if (existingKeys.has(dedupeKey)) return null;
+        return {
+          owner_id: runOwner.owner_id,
+          run_id: runId,
+          action_type: actionType,
+          risk_level: riskLevel,
+          description: cleanDescription,
+          payload: {
+            source: "agent_planner",
+            dedupe_key: dedupeKey,
+            requested_action: cleanDescription,
+            execution_state: "not_executed",
+            requires_owner_approval: true
+          },
+          status: "pending",
+          expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+        };
+      }).filter(Boolean);
+      if (rows.length > 0) {
+        const { data: insertedApprovals, error: insertApprovalError } = await db
+          .from("approvals").insert(rows).select("id");
+        if (insertApprovalError) throw new Error("APPROVAL_PERSIST_FAILED: " + insertApprovalError.message);
+        persistedApprovalCount = insertedApprovals?.length || 0;
+      }
+    }
+
+    const approvalNote = persistedApprovalCount > 0
+      ? "\nتم تسجيل " + persistedApprovalCount + " طلب إجراء خارجي في قائمة الموافقات. لم يُنفذ أي منها؛ يلزم قرارك الصريح من التطبيق."
       : "";
     answer = [String(plan.final_response || "").trim(), ...results, approvalNote]
       .filter(Boolean).join("\n");
