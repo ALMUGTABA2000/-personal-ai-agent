@@ -31,7 +31,7 @@ async function agentChat(){
     button.disabled=true;button.textContent='جارٍ التنسيق...';out.textContent='يعمل الوكيل على طلبك...';
     try{
       const request = db.functions.invoke('agent-orchestrator',{body:{message}});
-      const timeout = new Promise((_,reject)=>setTimeout(()=>reject(new Error('استغرق الطلب أكثر من 25 ثانية. قد يكون مزود الذكاء الاصطناعي بطيئاً أو غير متاح؛ أعد المحاولة لاحقاً.')),25000));
+      const timeout = new Promise((_,reject)=>setTimeout(()=>reject(new Error('استغرق الطلب أكثر من 25 ثانية. قد يكون مزود الذكاء الاصطناعي بطيئاً أو غير متاح؛ أعد المحاولة لاحقاً.')),55000));
       const {data,error}=await Promise.race([request,timeout]);
       if(error){
         let detail=error.message||'تعذر الاتصال بمحرك الوكيل.';
