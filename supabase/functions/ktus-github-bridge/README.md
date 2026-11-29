@@ -16,7 +16,7 @@ Never place the GitHub token in browser code, GitHub source, logs, or API respon
 - Supabase Edge Function gateway JWT verification must remain enabled.
 - The function independently verifies the caller with Supabase Auth.
 - It additionally requires a pre-existing `agent_runs` row owned by that user before
-  `2026-11-29T00:00:00Z`. This limits access to the already-established owner account
+  `2026-11-29T16:00:00Z`. This limits access to the already-established owner account
   without embedding a personal UUID in the public repository.
 - Browser origin is restricted to the deployed GitHub Pages origin.
 
