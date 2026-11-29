@@ -239,7 +239,7 @@ Deno.serve(async (req: Request) => {
         };
 
         const invokeKtusBridge = async (action: string, path?: string) => {
-          const endpoint = supabaseUrl.replace(/\\/+$/, "") + "/functions/v1/ktus-github-bridge";
+          const endpoint = supabaseUrl.replace(/\/+$/, "") + "/functions/v1/ktus-github-bridge";
           const response = await fetch(endpoint, {
             method: "POST",
             signal: AbortSignal.timeout(15000),
@@ -498,7 +498,7 @@ Deno.serve(async (req: Request) => {
         };
 
         const compoundRequest = /(?:،|,|؛|;|(?:^|\s)ثم(?:\s|$)|بعد\s+ذلك|وبعدها)/u.test(normalizedMessage) && /(?:أنشئ|انشئ|أضف|اضف|اعرض|تحقق|راجع|نفّذ|نفذ)/u.test(normalizedMessage);
-        const ktusRequest = /(?:\\bKTUS\\b|كي\\s*توس|مستودع|github|فروع\\s+المشروع|ملفات\\s+المشروع)/iu.test(normalizedMessage);
+        const ktusRequest = /(?:\bKTUS\b|كي\s*توس|مستودع|github|فروع\s+المشروع|ملفات\s+المشروع)/iu.test(normalizedMessage);
         let toolExecutionFailed = false;
         let toolResult = await localTool();
         if (toolResult === null && (compoundRequest || ktusRequest)) {
