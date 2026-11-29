@@ -7,7 +7,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const fmt=v=>v?new Date(v).toLocaleString('ar',{dateStyle:'medium',timeStyle:'short'}):'—';
 function msg(s,bad=false){$('notice').textContent=s||'';$('notice').style.color=bad?'#a23b3b':''}
 function visible(id,on){$(id).classList.toggle('hidden',!on)}
-function getConfig(){try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch{return null}}
+function getConfig(){try{return JSON.parse(localStorage.getItem(KEY)||'null')||window.PIA_CONFIG||null}catch{return window.PIA_CONFIG||null}}
 function setView(name){visible('setup',name==='setup');visible('auth',name==='auth');visible('workspace',name==='work');visible('logout',name==='work')}
 function createClient(c){if(!window.supabase?.createClient)throw Error('تعذر تحميل مكتبة Supabase. تحقق من الإنترنت.');db=window.supabase.createClient(c.url,c.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}})}
 async function connect(){const c=getConfig();if(!c){setView('setup');return}createClient(c);const r=await db.auth.getSession();if(r.error)throw r.error;user=r.data.session?.user||null;setView(user?'work':'auth');if(user)loadTab(tab);db.auth.onAuthStateChange((_e,s)=>{user=s?.user||null;setView(user?'work':'auth');if(user)loadTab(tab)})}
