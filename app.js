@@ -21,9 +21,9 @@ async function tasks(){const [data,ps]=await Promise.all([rows('tasks','id,title
 async function memories(){const data=await rows('memories','id,title,content,summary,category,importance,is_pinned');const list=data.map(x=>'<div class="row"><div><b>'+esc(x.title||x.category)+'</b><div class="muted">'+esc(x.summary||x.content.slice(0,160))+'</div><small>الأهمية '+x.importance+'/5 '+(x.is_pinned?'· مثبتة':'')+'</small></div><button class="danger" data-del="memories" data-id="'+esc(x.id)+'">حذف</button></div>').join('');$('view').innerHTML=shell('الذاكرة','احفظ المعلومات التي تريد الرجوع إليها','<form id="add-memory"><label>العنوان<input name="title" maxlength="150"></label><label>المحتوى<textarea name="content" rows="3" required maxlength="8000"></textarea></label><div class="formrow"><label>التصنيف<input name="category" value="personal" maxlength="60"></label><label>الأهمية<select name="importance"><option value="1">1</option><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option><option value="5">5</option></select></label></div><label><input type="checkbox" name="is_pinned" style="display:inline;width:auto"> تثبيت الذاكرة</label><button>حفظ الذاكرة</button></form><hr>'+(list||empty('لا توجد ذكريات بعد.')));$('add-memory').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.currentTarget),content=f.get('content').trim(),r=await db.from('memories').insert({owner_id:user.id,title:f.get('title').trim()||null,content,summary:content.slice(0,240),category:f.get('category').trim()||'personal',source:'manual',importance:Number(f.get('importance')),is_pinned:f.get('is_pinned')==='on'});if(r.error)throw r.error;msg('تم حفظ الذاكرة.');loadTab('memories')}}
 async function approvals(){const data=await rows('approvals','id,action_type,risk_level,description,status,requested_at','requested_at');const list=data.map(x=>'<article class="card" style="margin:12px 0"><div class="row"><b>'+esc(x.action_type)+'</b><span>'+esc(tr[x.status]||x.status)+'</span></div><p>'+esc(x.description)+'</p><small class="muted">الخطر: '+esc(tr[x.risk_level]||x.risk_level)+' · '+fmt(x.requested_at)+'</small>'+(x.status==='pending'?'<div class="actions" style="margin-top:12px"><button data-approval="approved" data-id="'+esc(x.id)+'">موافقة</button><button class="danger" data-approval="rejected" data-id="'+esc(x.id)+'">رفض</button></div>':'')+'</article>').join('');$('view').innerHTML=shell('الموافقات','تسجيل القرار هنا لا ينفذ الإجراء الخارجي.',list||empty('لا توجد طلبات موافقة.'))}
 
-let bridgeTimer=null,bridgeBusy=false;
-function stopBridge(){if(bridgeTimer){clearInterval(bridgeTimer);bridgeTimer=null}bridgeBusy=false}
-function startBridge(){stopBridge();if(!db||!user)return;pollAssistantCommands();bridgeTimer=setInterval(pollAssistantCommands,5000)}
+let bridgeTimer=null,bridgeBusy=false,bridgeStartedAt=null,bridgeNoticeId=null,bridgeNoticeStatus=null;
+function stopBridge(){if(bridgeTimer){clearInterval(bridgeTimer);bridgeTimer=null}bridgeBusy=false;bridgeStartedAt=null;bridgeNoticeId=null;bridgeNoticeStatus=null}
+function startBridge(){stopBridge();if(!db||!user)return;bridgeStartedAt=new Date().toISOString();pollAssistantCommands();bridgeTimer=setInterval(pollAssistantCommands,5000)}
 async function invokeAgentMessage(message){
   const sessionResult=await db.auth.getSession(),accessToken=sessionResult.data?.session?.access_token;
   if(!accessToken)throw Error('انتهت جلسة الدخول.');
@@ -40,22 +40,37 @@ async function invokeAgentMessage(message){
   return answer.trim();
 }
 async function pollAssistantCommands(){
-  if(bridgeBusy||!db||!user)return;bridgeBusy=true;let command=null;const ownerId=user.id;
+  if(bridgeBusy||!db||!user||!bridgeStartedAt)return;bridgeBusy=true;
   try{
-    const pending=await db.from('agent_runs').select('id,input,metadata').eq('owner_id',ownerId).eq('run_type','assistant_command').eq('status','queued').order('created_at',{ascending:true}).limit(1);
+    // The database worker owns execution. The browser only observes status;
+    // it must never claim or execute the same queued command.
+    const pending=await db.from('agent_runs').select('id,input,status,output,error_message,metadata,created_at,finished_at')
+      .eq('owner_id',user.id).eq('run_type','assistant_command').gt('created_at',bridgeStartedAt)
+      .order('created_at',{ascending:false}).limit(1);
     if(pending.error)throw pending.error;
-    command=pending.data?.[0];if(!command)return;
-    const claim=await db.from('agent_runs').update({status:'running',started_at:new Date().toISOString(),metadata:{...(command.metadata||{}),bridge_claimed_at:new Date().toISOString()}}).eq('id',command.id).eq('owner_id',ownerId).eq('status','queued').select('id').maybeSingle();
-    if(claim.error)throw claim.error;if(!claim.data)return;
-    const message=typeof command.input?.message==='string'?command.input.message.trim():'';
-    if(!message||message.length>10000)throw Error('أمر الجسر فارغ أو يتجاوز 10000 حرف.');
-    const answer=await invokeAgentMessage(message);
-    const saved=await db.from('agent_runs').update({status:'succeeded',output:{answer,bridge_source:'chatgpt'},error_message:null,finished_at:new Date().toISOString(),metadata:{...(command.metadata||{}),bridge_processed_at:new Date().toISOString(),bridge_version:'1'}}).eq('id',command.id).eq('owner_id',ownerId);
-    if(saved.error)throw saved.error;
-    if(tab==='agent')await loadTab('agent');else msg('وصل توجيه من مساعد ChatGPT ونفّذه الوكيل. افتح تبويب الوكيل لمراجعة النتيجة.');
+    const command=pending.data?.[0];if(!command)return;
+    if(bridgeNoticeId===command.id&&bridgeNoticeStatus===command.status)return;
+    bridgeNoticeId=command.id;bridgeNoticeStatus=command.status;
+    if(command.status==='queued'||command.status==='running'){
+      msg(command.status==='queued'?'وصل توجيه ChatGPT إلى قائمة التنفيذ الخلفية.':'الوكيل الخلفي ينفذ توجيه ChatGPT الآن…');
+      return;
+    }
+    if(command.status==='succeeded'){
+      const answer=typeof command.output?.answer==='string'?command.output.answer:'اكتمل تنفيذ التوجيه. افتح سجل الوكيل لمراجعة التفاصيل.';
+      if(tab==='agent')await loadTab('agent');
+      msg('اكتمل تنفيذ توجيه ChatGPT في الخلفية. '+answer);
+      return;
+    }
+    if(command.status==='failed'){
+      const detail=command.error_message||command.output?.answer||'تعذر تنفيذ التوجيه.';
+      msg('تعثر تنفيذ توجيه ChatGPT في الخلفية: '+detail,true);
+      if(tab==='agent')await loadTab('agent');
+      return;
+    }
+    if(command.status==='waiting_approval')msg('توقف الوكيل بانتظار موافقتك على إجراء حساس.');
   }catch(error){
-    if(command?.id){await db.from('agent_runs').update({status:'failed',error_message:String(error?.message||error).slice(0,1000),finished_at:new Date().toISOString(),metadata:{...(command.metadata||{}),bridge_failed_at:new Date().toISOString()}}).eq('id',command.id).eq('owner_id',ownerId)}
-    console.error('assistant bridge error',error);if(tab==='agent')msg('تعثر تنفيذ توجيه ChatGPT: '+(error?.message||'خطأ غير معروف'),true);
+    console.error('assistant bridge observer error',error);
+    if(tab==='agent')msg('تعذر تحديث حالة توجيه ChatGPT: '+(error?.message||'خطأ غير معروف'),true);
   }finally{bridgeBusy=false}
 }
 
