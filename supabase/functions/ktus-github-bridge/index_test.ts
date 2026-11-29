@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { normalizeFilePath } from "./index.ts";
+import { normalizeFilePath } from "./security.ts";
 
 Deno.test("accepts ordinary source paths", () => {
   assertEquals(normalizeFilePath("src/app/page.tsx"), "src/app/page.tsx");
