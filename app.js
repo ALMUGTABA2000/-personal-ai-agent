@@ -43,8 +43,10 @@ async function agentChat(){
         signal:AbortSignal.timeout(65000)
       });
       if(!response.ok){
-        const payload=await response.json().catch(()=>({}));
-        throw new Error(payload.detail||payload.error||('تعذر تشغيل الوكيل (HTTP '+response.status+').'));
+        const raw=await response.text().catch(()=> '');
+        let payload={};try{payload=JSON.parse(raw)}catch{}
+        const detail=payload.detail||payload.error||raw.slice(0,500)||response.statusText||'لا توجد تفاصيل من الخادم';
+        throw new Error('فشل الاتصال بالوكيل (HTTP '+response.status+'). '+detail+' [endpoint: '+response.url+']');
       }
       if(!response.body)throw new Error('المتصفح لا يدعم عرض الرد المتدفق.');
       const reader=response.body.getReader(),decoder=new TextDecoder();
