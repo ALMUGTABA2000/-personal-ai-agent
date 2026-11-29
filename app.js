@@ -197,7 +197,7 @@ async function integrations(){
  const byProvider=new Map(data.map(x=>[x.provider,x]));
  const statusLabel=s=>({connected:'متصل حسب سجل الربط',active:'نشط حسب سجل الربط',pending:'قيد الإعداد',error:'يحتاج إصلاحاً',disconnected:'غير مربوط'}[s]||s||'غير مربوط');
  const cards=integrationCatalog.map(x=>{
-  const row=byProvider.get(x.provider),connected=row&&['connected','active'].includes(row.status);
+  const row=byProvider.get(x.provider);
   const state=row?statusLabel(row.status):'غير مربوط';
   const scopes=row?.granted_scopes?.length?'<p class="muted"><b>الصلاحيات المسجلة:</b> '+esc(row.granted_scopes.join('، '))+'</p>':'';
   return '<article class="card" style="margin:10px 0"><div class="row"><div><b>'+esc(x.name)+'</b><div class="muted">'+esc(x.category)+'</div></div><span class="muted">'+esc(state)+'</span></div><p>'+esc(x.description)+'</p><small class="muted">'+esc(x.scope)+'</small>'+scopes+(row?.updated_at?'<p class="muted">آخر تحديث: '+fmt(row.updated_at)+'</p>':'')+'<div class="actions" style="margin-top:12px"><button class="secondary" disabled title="يتطلب إعداد OAuth رسمي على الخادم">الربط غير متاح حالياً</button></div></article>';
