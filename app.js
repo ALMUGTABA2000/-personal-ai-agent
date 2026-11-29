@@ -23,7 +23,7 @@ async function approvals(){const data=await rows('approvals','id,action_type,ris
 async function agentChat(){
   const data=await rows('agent_runs','id,status,input,output,created_at');
   const history=data.slice(0,8).map(x=>'<article class="card" style="margin:10px 0"><div class="row"><b>'+esc(x.input?.message||'طلب سابق')+'</b><small class="muted">'+esc(tr[x.status]||x.status)+' · '+fmt(x.created_at)+'</small></div>'+(x.output?.answer?'<p style="white-space:pre-wrap">'+esc(x.output.answer)+'</p>':'')+'</article>').join('');
-  $('view').innerHTML=shell('الوكيل التنفيذي','أرسل طلباً إلى المدير المنسق. لن ينفذ إجراءات خارجية أو تغييرات حساسة دون موافقتك.','<p class="muted">أمثلة: أنشئ مشروعاً باسم «مشروع التسويق»، ثم أنشئ المهام: إعداد الخطة، تحديد الجمهور، كتابة المحتوى. · أنشئ مهمة ... · أكمل المهمة ... · احفظ في الذاكرة: ... · اعرض مشاريعي · اعرض مهامي · اعرض ذاكرتي. يدعم المسار المحلي المركب حتى 8 مهام في الطلب.</p><form id="agent-form"><label>ما الذي تريد من الوكيل إنجازه؟<textarea name="message" rows="4" required maxlength="10000" placeholder="اكتب طلبك هنا..."></textarea></label><button id="agent-send">إرسال إلى الوكيل</button></form><div id="agent-result" style="margin-top:14px"></div><hr><h3>سجل التشغيل</h3>'+(history||empty('لا توجد عمليات سابقة.')));
+  $('view').innerHTML=shell('الوكيل التنفيذي','أرسل طلباً إلى المدير المنسق. لن ينفذ إجراءات خارجية أو تغييرات حساسة دون موافقتك.','<p class="muted">أمثلة: أنشئ مشروعاً باسم «مشروع التسويق»، ثم أنشئ المهام: إعداد الخطة، تحديد الجمهور، كتابة المحتوى. · أنشئ مهمة ... · أكمل المهمة ... · احفظ في الذاكرة: ... · اعرض مشاريعي · اعرض مهامي · اعرض ذاكرتي · افحص حالة النظام. يدعم المسار المحلي المركب حتى 8 مهام في الطلب؛ فحص الحالة لا يرسل طلباً إلى مزود النموذج.</p><form id="agent-form"><label>ما الذي تريد من الوكيل إنجازه؟<textarea name="message" rows="4" required maxlength="10000" placeholder="اكتب طلبك هنا..."></textarea></label><button id="agent-send">إرسال إلى الوكيل</button></form><div id="agent-result" style="margin-top:14px"></div><hr><h3>سجل التشغيل</h3>'+(history||empty('لا توجد عمليات سابقة.')));
   $('agent-form').onsubmit=async e=>{
     e.preventDefault();
     const field=e.currentTarget.elements.message,button=$('agent-send'),out=$('agent-result'),message=field.value.trim();
@@ -72,6 +72,7 @@ async function agentChat(){
       if(!finished&&!answer.trim())throw new Error('انقطع الاتصال قبل وصول الرد.');
       if(!answer.trim())throw new Error('لم يصل نص من النموذج.');
       field.value='';
+      await agentChat();
     }catch(err){
       out.innerHTML='<article class="card" style="padding:16px;color:#a23b3b">'+esc(err.message||'حدث خطأ أثناء التشغيل.')+'</article>';
     }finally{button.disabled=false;button.textContent='إرسال إلى الوكيل'}
