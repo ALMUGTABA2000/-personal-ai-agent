@@ -1,7 +1,7 @@
 import { normalizeFilePath } from "./security.ts";
 
 const ALLOWED_ORIGIN = "https://almugtaba2000.github.io";
-const OWNER_HISTORY_CUTOFF = "2026-11-29T00:00:00.000Z";
+const OWNER_HISTORY_CUTOFF = "2026-11-29T16:00:00.000Z";
 const REPOSITORY = "KTUS-Business-Management-Technology/KTUS";
 const GITHUB_API = "https://api.github.com";
 const MAX_FILE_BYTES = 32 * 1024;
