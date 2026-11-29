@@ -14,7 +14,7 @@ async function isCompromisedPassword(password){
   if(!window.crypto?.subtle)throw Error('تعذر تشغيل فحص أمان كلمة المرور في هذا المتصفح. استخدم متصفحاً حديثاً عبر HTTPS.');
   const digest=await window.crypto.subtle.digest('SHA-1',new TextEncoder().encode(password));
   const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
-  const response=await fetch('https://api.pwnedpasswords.com/range/'+hash.slice(0,5),{headers:{'Add-Padding':'true'},cache:'no-store'});
+  const response=await fetch('https://api.pwnedpasswords.com/range/'+hash.slice(0,5),{cache:'no-store'});
   if(!response.ok)throw Error('تعذر الاتصال بخدمة فحص كلمات المرور المسرّبة؛ لم يتم إنشاء الحساب. حاول لاحقاً.');
   const suffix=hash.slice(5);
   const lines=(await response.text()).split(/\r?\n/);
