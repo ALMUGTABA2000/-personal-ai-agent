@@ -2,7 +2,7 @@
 'use strict';
 const $=id=>document.getElementById(id), KEY='pia.supabase.config.v1';
 let db=null,user=null,tab='dashboard';
-const tr={active:'نشط',paused:'متوقف مؤقتاً',completed:'مكتمل',archived:'مؤرشف',inbox:'الوارد',todo:'للتنفيذ',in_progress:'قيد التنفيذ',blocked:'متوقف',done:'منجز',cancelled:'ملغي',low:'منخفضة',medium:'متوسطة',high:'عالية',urgent:'عاجلة',pending:'بانتظار القرار',approved:'موافق عليه',rejected:'مرفوض',expired:'منتهي',critical:'حرج'};
+const tr={active:'نشط',paused:'متوقف مؤقتاً',completed:'مكتمل',archived:'مؤرشف',inbox:'الوارد',todo:'للتنفيذ',in_progress:'قيد التنفيذ',blocked:'متوقف',done:'منجز',cancelled:'ملغي',low:'منخفضة',medium:'متوسطة',high:'عالية',urgent:'عاجلة',pending:'بانتظار القرار',approved:'موافق عليه',rejected:'مرفوض',expired:'منتهي',critical:'حرج',succeeded:'نجح',failed:'فشل',running:'جارٍ التنفيذ',queued:'في الانتظار'};
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=v=>v?new Date(v).toLocaleString('ar',{dateStyle:'medium',timeStyle:'short'}):'—';
 function msg(s,bad=false){$('notice').textContent=s||'';$('notice').style.color=bad?'#a23b3b':''}
