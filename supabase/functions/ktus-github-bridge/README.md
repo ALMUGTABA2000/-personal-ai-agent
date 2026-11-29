@@ -44,3 +44,8 @@ deno test --allow-read supabase/functions/ktus-github-bridge/index_test.ts
 
 The tests cover path validation only. A successful deployment still requires an authenticated
 end-to-end call to `status` and `branches` before claiming the private repository connection works.
+
+
+## Automated validation
+
+The pull-request workflow `.github/workflows/ktus-github-bridge-test.yml` runs `deno check` on the Edge Function and the path-safety unit tests. A green CI result is required before deployment. If no run appears, repository Actions may be disabled or restricted and must be enabled by a repository administrator.
