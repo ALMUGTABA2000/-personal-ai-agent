@@ -10,6 +10,16 @@ function visible(id,on){$(id).classList.toggle('hidden',!on)}
 function getConfig(){const fallback=window.PIA_CONFIG||null;try{const saved=JSON.parse(localStorage.getItem(KEY)||'null');return {url:(saved&&typeof saved.url==='string'&&saved.url.trim()?saved.url.trim():fallback?.url)||'',key:(saved&&typeof saved.key==='string'&&saved.key.trim()?saved.key.trim():fallback?.key)||''}}catch{return fallback}}
 function setView(name){visible('setup',name==='setup');visible('auth',name==='auth');visible('workspace',name==='work');visible('logout',name==='work')}
 function createClient(c){if(!window.supabase?.createClient)throw Error('تعذر تحميل مكتبة Supabase. تحقق من الإنترنت.');db=window.supabase.createClient(c.url,c.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}})}
+async function isCompromisedPassword(password){
+  if(!window.crypto?.subtle)throw Error('تعذر تشغيل فحص أمان كلمة المرور في هذا المتصفح. استخدم متصفحاً حديثاً عبر HTTPS.');
+  const digest=await window.crypto.subtle.digest('SHA-1',new TextEncoder().encode(password));
+  const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
+  const response=await fetch('https://api.pwnedpasswords.com/range/'+hash.slice(0,5),{headers:{'Add-Padding':'true'},cache:'no-store'});
+  if(!response.ok)throw Error('تعذر الاتصال بخدمة فحص كلمات المرور المسرّبة؛ لم يتم إنشاء الحساب. حاول لاحقاً.');
+  const suffix=hash.slice(5);
+  const lines=(await response.text()).split(/\\r?\\n/);
+  return lines.some(line=>{const parts=line.trim().split(':');return parts[0]?.toUpperCase()===suffix&&Number(parts[1])>0});
+}
 async function connect(){const c=getConfig();if(!c){setView('setup');return}createClient(c);const r=await db.auth.getSession();if(r.error)throw r.error;user=r.data.session?.user||null;setView(user?'work':'auth');if(user){loadTab(tab);startBridge()}else stopBridge();db.auth.onAuthStateChange((_e,s)=>{user=s?.user||null;setView(user?'work':'auth');if(user){loadTab(tab);startBridge()}else stopBridge()})}
 async function rows(table,cols='*',order='created_at'){const r=await db.from(table).select(cols).order(order,{ascending:false}).limit(100);if(r.error)throw r.error;return r.data||[]}
 function empty(s){return '<div class="card muted" style="padding:24px;text-align:center">'+esc(s)+'</div>'}
@@ -136,7 +146,7 @@ async function loadTab(name){tab=name;document.querySelectorAll('#tabs button').
 document.addEventListener('click',async e=>{const t=e.target.closest('[data-tab]');if(t){loadTab(t.dataset.tab);return}const d=e.target.closest('[data-del]');if(d){if(!confirm('حذف هذا السجل نهائياً؟'))return;try{const r=await db.from(d.dataset.del).delete().eq('id',d.dataset.id);if(r.error)throw r.error;msg('تم الحذف.');loadTab(tab)}catch(x){msg(x.message,true)}return}const a=e.target.closest('[data-approval]');if(a){if(!confirm('تأكيد تسجيل القرار؟ لن ينفذ هذا أي إجراء خارجي.'))return;try{const r=await db.from('approvals').update({status:a.dataset.approval,decided_at:new Date().toISOString(),decision_note:'قرار المستخدم من لوحة الوكيل'}).eq('id',a.dataset.id);if(r.error)throw r.error;msg('تم تسجيل القرار.');loadTab('approvals')}catch(x){msg(x.message,true)}}});
 $('save-config').onclick=async()=>{const url=$('sb-url').value.trim().replace(/\/+$/,''),key=$('sb-key').value.trim();if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)||!key){msg('أدخل رابطاً صحيحاً ومفتاح anon/public فقط.',true);return}localStorage.setItem(KEY,JSON.stringify({url,key}));try{await connect();msg('تم الاتصال.')}catch(e){msg(e.message,true)}};
 $('signin').onclick=async()=>{try{const r=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(r.error)throw r.error;user=r.data.user;setView('work');loadTab(tab);startBridge();msg('تم تسجيل الدخول.')}catch(e){msg(e.message,true)}};
-$('signup').onclick=async()=>{try{const r=await db.auth.signUp({email:$('email').value.trim(),password:$('password').value});if(r.error)throw r.error;if(r.data.session){user=r.data.user;setView('work');loadTab(tab);startBridge()}else msg('تحقق من بريدك الإلكتروني لتأكيد الحساب ثم سجّل الدخول.')}catch(e){msg(e.message,true)}};
+$('signup').onclick=async()=>{const password=$('password').value,button=$('signup');if(password.length<12){msg('استخدم كلمة مرور من 12 حرفاً على الأقل.',true);return}button.disabled=true;try{if(await isCompromisedPassword(password)){msg('كلمة المرور ظهرت في تسريبات سابقة. اختر كلمة مرور مختلفة تماماً.',true);return}const r=await db.auth.signUp({email:$('email').value.trim(),password});if(r.error)throw r.error;if(r.data.session){user=r.data.user;setView('work');loadTab(tab);startBridge()}else msg('تحقق من بريدك الإلكتروني لتأكيد الحساب ثم سجّل الدخول.')}catch(e){msg(e.message,true)}finally{button.disabled=false}};
 $('logout').onclick=async()=>{try{const r=await db.auth.signOut();if(r.error)throw r.error;user=null;stopBridge();setView('auth');msg('تم تسجيل الخروج.')}catch(e){msg(e.message,true)}};
 const c=getConfig();if(c){$('sb-url').value=c.url;$('sb-key').value=c.key;connect().catch(e=>{msg(e.message,true);setView('setup')})}else setView('setup');
 })();
