@@ -28,17 +28,45 @@ async function agentChat(){
     e.preventDefault();
     const field=e.currentTarget.elements.message,button=$('agent-send'),out=$('agent-result'),message=field.value.trim();
     if(!message)return;
-    button.disabled=true;button.textContent='جارٍ التنسيق...';out.textContent='يعمل الوكيل على طلبك...';
+    button.disabled=true;button.textContent='جارٍ الرد...';
+    out.innerHTML='<article class="card" style="white-space:pre-wrap;padding:16px"><b>وصل طلبك.</b>\n<span class="muted">أبدأ الرد الآن، وسيظهر تدريجياً هنا…</span><div id="agent-live-answer" style="margin-top:10px"></div></article>';
+    const live=$('agent-live-answer');
     try{
-      const request = db.functions.invoke('agent-orchestrator',{body:{message}});
-      const timeout = new Promise((_,reject)=>setTimeout(()=>reject(new Error('استغرق الطلب أكثر من 25 ثانية. قد يكون مزود الذكاء الاصطناعي بطيئاً أو غير متاح؛ أعد المحاولة لاحقاً.')),55000));
-      const {data,error}=await Promise.race([request,timeout]);
-      if(error){
-        let detail=error.message||'تعذر الاتصال بمحرك الوكيل.';
-        try{const payload=await error.context.json();detail=payload.detail||payload.error||detail}catch{}
-        throw new Error(detail);
+      const sessionResult=await db.auth.getSession();
+      const accessToken=sessionResult.data?.session?.access_token;
+      if(!accessToken)throw new Error('انتهت جلسة الدخول. سجّل الدخول مجدداً.');
+      const cfg=JSON.parse(localStorage.getItem(KEY)||'{}');
+      const response=await fetch(cfg.url+'/functions/v1/agent-orchestrator',{
+        method:'POST',
+        headers:{'Content-Type':'application/json','apikey':cfg.key,'Authorization':'Bearer '+accessToken},
+        body:JSON.stringify({message}),
+        signal:AbortSignal.timeout(65000)
+      });
+      if(!response.ok){
+        const payload=await response.json().catch(()=>({}));
+        throw new Error(payload.detail||payload.error||('تعذر تشغيل الوكيل (HTTP '+response.status+').'));
       }
-      out.innerHTML='<article class="card" style="white-space:pre-wrap;padding:16px">'+esc(data.answer||'اكتمل التشغيل دون نص رد.')+'</article>';
+      if(!response.body)throw new Error('المتصفح لا يدعم عرض الرد المتدفق.');
+      const reader=response.body.getReader(),decoder=new TextDecoder();
+      let buffer='',answer='',finished=false;
+      while(true){
+        const part=await reader.read();
+        if(part.done)break;
+        buffer+=decoder.decode(part.value,{stream:true});
+        const records=buffer.split('\n');buffer=records.pop()||'';
+        for(const record of records){
+          if(!record.trim())continue;
+          let event;try{event=JSON.parse(record)}catch{continue}
+          if(event.type==='delta'){answer+=event.text;live.textContent=answer}
+          if(event.type==='error')throw new Error(event.detail||'تعذر توليد الرد.');
+          if(event.type==='done')finished=true;
+        }
+      }
+      if(buffer.trim()){
+        try{const event=JSON.parse(buffer);if(event.type==='delta'){answer+=event.text;live.textContent=answer}if(event.type==='error')throw new Error(event.detail||'تعذر توليد الرد.');if(event.type==='done')finished=true}catch(err){if(err instanceof Error&&err.message!=='Unexpected end of JSON input')throw err}
+      }
+      if(!finished&&!answer.trim())throw new Error('انقطع الاتصال قبل وصول الرد.');
+      if(!answer.trim())throw new Error('لم يصل نص من النموذج.');
       field.value='';
     }catch(err){
       out.innerHTML='<article class="card" style="padding:16px;color:#a23b3b">'+esc(err.message||'حدث خطأ أثناء التشغيل.')+'</article>';
