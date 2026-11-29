@@ -151,7 +151,7 @@ Deno.serve(async (req: Request) => {
           description: description.length >= 10 ? description : "إرشادات عملية لمهارة " + title,
           category,
           instructions,
-          risk_level: String(raw.risk_level || "low").toLowerCase(),
+          risk_level: String(raw.risk_level || "low").toLowerCase() === "low" ? "low" : "medium",
           test_plan: Array.isArray(raw.test_plan) && raw.test_plan.length ? raw.test_plan.slice(0,8) : ["اختبار على مثال آمن","التحقق من عدم اختلاق المعلومات أو تجاوز الصلاحيات"],
           sources: Array.isArray(raw.sources) ? raw.sources.slice(0,5) : [],
           source_basis: ["model_knowledge","verified_sources","user_provided"].includes(raw.source_basis) ? raw.source_basis : "model_knowledge",
