@@ -305,7 +305,7 @@ Deno.serve(async (req: Request) => {
             const plan = parsedPlan;
             const allowed = ["create_project","create_task","list_projects","list_tasks","complete_task","save_memory","list_memories","list_prospects","create_prospect","update_prospect","ktus_repo_status","ktus_list_branches","ktus_read_file"];
             if (!Array.isArray(plan.steps) || plan.steps.length > 8 || !Array.isArray(plan.approvals || [])) throw new Error("PLANNER_INVALID_PLAN_SHAPE");
-            if (plan.steps.some(item => !item || !allowed.includes(item.tool) || !item.args || typeof item.args !== "object" || Array.isArray(item.args))) throw new Error("PLANNER_UNSAFE_OR_INVALID_TOOL_STEP");
+            if (plan.steps.some((item: any) => !item || !allowed.includes(item.tool) || !item.args || typeof item.args !== "object" || Array.isArray(item.args))) throw new Error("PLANNER_UNSAFE_OR_INVALID_TOOL_STEP");
             await supabase.from("agent_runs").update({ selected_plan: plan, metadata: { orchestrator_version: "0.9.0", mode: "plan_and_execute", planner_model: plannerModel } }).eq("owner_id", ownerId).eq("id", run.id);
             const results = [];
             let stepNumber = 2;
@@ -506,7 +506,7 @@ Deno.serve(async (req: Request) => {
             toolResult = await executeStructuredProjectRequest();
             if (toolResult === null) toolResult = await planAndExecute();
           } catch (structuredError) {
-            toolResult = "تعذر تنفيذ الطلب المركّب بأمان: " + String(structuredError?.message || structuredError);
+            toolResult = "تعذر تنفيذ الطلب المركّب بأمان: " + String(structuredError instanceof Error ? structuredError.message : structuredError);
             toolExecutionFailed = true;
           }
           if (toolResult === null) {
