@@ -40,21 +40,21 @@ async function invokeAgentMessage(message){
   return answer.trim();
 }
 async function pollAssistantCommands(){
-  if(bridgeBusy||!db||!user)return;bridgeBusy=true;let command=null;
+  if(bridgeBusy||!db||!user)return;bridgeBusy=true;let command=null;const ownerId=user.id;
   try{
-    const pending=await db.from('agent_runs').select('id,input,metadata').eq('owner_id',user.id).eq('run_type','assistant_command').eq('status','queued').order('created_at',{ascending:true}).limit(1);
+    const pending=await db.from('agent_runs').select('id,input,metadata').eq('owner_id',ownerId).eq('run_type','assistant_command').eq('status','queued').order('created_at',{ascending:true}).limit(1);
     if(pending.error)throw pending.error;
     command=pending.data?.[0];if(!command)return;
-    const claim=await db.from('agent_runs').update({status:'running',started_at:new Date().toISOString(),metadata:{...(command.metadata||{}),bridge_claimed_at:new Date().toISOString()}}).eq('id',command.id).eq('owner_id',user.id).eq('status','queued').select('id').maybeSingle();
+    const claim=await db.from('agent_runs').update({status:'running',started_at:new Date().toISOString(),metadata:{...(command.metadata||{}),bridge_claimed_at:new Date().toISOString()}}).eq('id',command.id).eq('owner_id',ownerId).eq('status','queued').select('id').maybeSingle();
     if(claim.error)throw claim.error;if(!claim.data)return;
     const message=typeof command.input?.message==='string'?command.input.message.trim():'';
     if(!message||message.length>10000)throw Error('أمر الجسر فارغ أو يتجاوز 10000 حرف.');
     const answer=await invokeAgentMessage(message);
-    const saved=await db.from('agent_runs').update({status:'succeeded',output:{answer,bridge_source:'chatgpt'},error_message:null,finished_at:new Date().toISOString(),metadata:{...(command.metadata||{}),bridge_processed_at:new Date().toISOString(),bridge_version:'1'}}).eq('id',command.id).eq('owner_id',user.id);
+    const saved=await db.from('agent_runs').update({status:'succeeded',output:{answer,bridge_source:'chatgpt'},error_message:null,finished_at:new Date().toISOString(),metadata:{...(command.metadata||{}),bridge_processed_at:new Date().toISOString(),bridge_version:'1'}}).eq('id',command.id).eq('owner_id',ownerId);
     if(saved.error)throw saved.error;
     if(tab==='agent')await loadTab('agent');else msg('وصل توجيه من مساعد ChatGPT ونفّذه الوكيل. افتح تبويب الوكيل لمراجعة النتيجة.');
   }catch(error){
-    if(command?.id){await db.from('agent_runs').update({status:'failed',error_message:String(error?.message||error).slice(0,1000),finished_at:new Date().toISOString(),metadata:{...(command.metadata||{}),bridge_failed_at:new Date().toISOString()}}).eq('id',command.id).eq('owner_id',user.id)}
+    if(command?.id){await db.from('agent_runs').update({status:'failed',error_message:String(error?.message||error).slice(0,1000),finished_at:new Date().toISOString(),metadata:{...(command.metadata||{}),bridge_failed_at:new Date().toISOString()}}).eq('id',command.id).eq('owner_id',ownerId)}
     console.error('assistant bridge error',error);if(tab==='agent')msg('تعثر تنفيذ توجيه ChatGPT: '+(error?.message||'خطأ غير معروف'),true);
   }finally{bridgeBusy=false}
 }
