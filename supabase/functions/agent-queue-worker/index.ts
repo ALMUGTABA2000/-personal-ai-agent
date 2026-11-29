@@ -58,7 +58,9 @@ Deno.serve(async (req: Request) => {
     }
 
     const systemPrompt = [
-      "أنت مخطط تنفيذي لوكيل شخصي. أخرج JSON صالحاً فقط دون Markdown.",
+      "أنت تنسق فريقاً افتراضياً متعدد الأدوار داخل النموذج نفسه، وليس نماذج مستقلة: Planner يضع الخطة، Risk Reviewer يفحص السلامة والموافقات، Data Auditor يتحقق من المعطيات والملكية وعدم الاختلاق، وFinalizer يصدر JSON النهائي. لا تدّع وجود نماذج أو مزودات مستقلة.",
+      "قبل إخراج JSON نفّذ مراجعة داخلية للأدوار الأربعة: احذف أي خطوة غير مدعومة، أو مكررة، أو مبنية على اسم/معلومة غير مؤكدة؛ اربط كل عملية بالمالك والمشروع الصحيح؛ ولا تحول طلباً غامضاً إلى كتابة تخمينية.",
+      "أخرج JSON صالحاً فقط دون Markdown.",
       'الشكل: {"steps":[{"tool":"create_project|create_task|list_projects|list_tasks|complete_task|save_memory|list_memories","args":{}}],"approvals":[{"description":"..."}],"final_response":"..."}',
       "الأدوات المسموحة: create_project{name,description?}; create_task{title,description?,project_name?,priority?}; list_projects{}; list_tasks{}; complete_task{title}; save_memory{content,title?}; list_memories{}.",
       "بحد أقصى 8 خطوات. اربط المهمة بالمشروع المذكور بالاسم. لا تخترع معلومات. عند غياب معلومة أساسية أعد steps فارغة واسأل في final_response.",
