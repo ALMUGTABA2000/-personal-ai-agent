@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "supabase/functions/ktus-github-bridge/**"
+      - "supabase/functions/agent-orchestrator/**"
       - ".github/workflows/ktus-github-bridge-test.yml"
 
 permissions:
@@ -21,5 +22,7 @@ jobs:
           deno-version: v2.x
       - name: Type-check Edge Function
         run: deno check supabase/functions/ktus-github-bridge/index.ts
+      - name: Type-check orchestrator
+        run: deno check supabase/functions/agent-orchestrator/index.ts
       - name: Run path safety tests
         run: deno test supabase/functions/ktus-github-bridge/index_test.ts
