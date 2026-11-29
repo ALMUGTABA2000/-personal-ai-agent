@@ -37,7 +37,7 @@ async function agentChat(){
       if(!accessToken)throw new Error('انتهت جلسة الدخول. سجّل الدخول مجدداً.');
       const cfg=getConfig();
       if(!cfg?.url||!cfg?.key)throw new Error('إعداد اتصال Supabase غير مكتمل. افتح إعداد الاتصال وأدخل رابط المشروع ومفتاح النشر العام.');
-      const endpoint=cfg.url.replace(/\\/+$/,'')+'/functions/v1/agent-orchestrator';
+      const endpoint=cfg.url.replace(/\/+$/,'')+'/functions/v1/agent-orchestrator';
       const response=await fetch(endpoint,{
         method:'POST',
         headers:{'Content-Type':'application/json','apikey':cfg.key,'Authorization':'Bearer '+accessToken},
