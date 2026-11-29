@@ -7,7 +7,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const fmt=v=>v?new Date(v).toLocaleString('ar',{dateStyle:'medium',timeStyle:'short'}):'—';
 function msg(s,bad=false){$('notice').textContent=s||'';$('notice').style.color=bad?'#a23b3b':''}
 function visible(id,on){$(id).classList.toggle('hidden',!on)}
-function getConfig(){try{return JSON.parse(localStorage.getItem(KEY)||'null')||window.PIA_CONFIG||null}catch{return window.PIA_CONFIG||null}}
+function getConfig(){const fallback=window.PIA_CONFIG||null;try{const saved=JSON.parse(localStorage.getItem(KEY)||'null');return {url:(saved&&typeof saved.url==='string'&&saved.url.trim()?saved.url.trim():fallback?.url)||'',key:(saved&&typeof saved.key==='string'&&saved.key.trim()?saved.key.trim():fallback?.key)||''}}catch{return fallback}}
 function setView(name){visible('setup',name==='setup');visible('auth',name==='auth');visible('workspace',name==='work');visible('logout',name==='work')}
 function createClient(c){if(!window.supabase?.createClient)throw Error('تعذر تحميل مكتبة Supabase. تحقق من الإنترنت.');db=window.supabase.createClient(c.url,c.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}})}
 async function connect(){const c=getConfig();if(!c){setView('setup');return}createClient(c);const r=await db.auth.getSession();if(r.error)throw r.error;user=r.data.session?.user||null;setView(user?'work':'auth');if(user)loadTab(tab);db.auth.onAuthStateChange((_e,s)=>{user=s?.user||null;setView(user?'work':'auth');if(user)loadTab(tab)})}
@@ -35,8 +35,10 @@ async function agentChat(){
       const sessionResult=await db.auth.getSession();
       const accessToken=sessionResult.data?.session?.access_token;
       if(!accessToken)throw new Error('انتهت جلسة الدخول. سجّل الدخول مجدداً.');
-      const cfg=JSON.parse(localStorage.getItem(KEY)||'{}');
-      const response=await fetch(cfg.url+'/functions/v1/agent-orchestrator',{
+      const cfg=getConfig();
+      if(!cfg?.url||!cfg?.key)throw new Error('إعداد اتصال Supabase غير مكتمل. افتح إعداد الاتصال وأدخل رابط المشروع ومفتاح النشر العام.');
+      const endpoint=cfg.url.replace(/\\/+$/,'')+'/functions/v1/agent-orchestrator';
+      const response=await fetch(endpoint,{
         method:'POST',
         headers:{'Content-Type':'application/json','apikey':cfg.key,'Authorization':'Bearer '+accessToken},
         body:JSON.stringify({message}),
