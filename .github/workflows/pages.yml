@@ -15,6 +15,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate application JavaScript
+        run: node --check app.js
+      - name: Validate public configuration and PWA manifest
+        run: |
+          node -e "JSON.parse(require('node:fs').readFileSync('manifest.webmanifest', 'utf8'))"
+          if grep -Eqi 'sb_secret_|service_role' config.js; then
+            echo "A server-side secret must never be placed in public config.js"
+            exit 1
+          fi
+          test -s index.html
+          test -s styles.css
+          test -s config.js
+          test -s app.js
+          test -s assets/icon.svg
       - uses: actions/configure-pages@v5
         with:
           enablement: true
