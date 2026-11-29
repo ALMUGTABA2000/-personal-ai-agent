@@ -72,7 +72,7 @@ async function agentChat(){
       if(!finished&&!answer.trim())throw new Error('انقطع الاتصال قبل وصول الرد.');
       if(!answer.trim())throw new Error('لم يصل نص من النموذج.');
       field.value='';
-      await agentChat();
+      try{await agentChat()}catch(refreshError){msg('تم استلام الرد، لكن تعذر تحديث سجل التشغيل. أعد فتح تبويب الوكيل.',true)}
     }catch(err){
       out.innerHTML='<article class="card" style="padding:16px;color:#a23b3b">'+esc(err.message||'حدث خطأ أثناء التشغيل.')+'</article>';
     }finally{button.disabled=false;button.textContent='إرسال إلى الوكيل'}
