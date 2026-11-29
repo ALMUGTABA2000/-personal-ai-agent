@@ -1,3 +1,4 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
 import { normalizeFilePath } from "./security.ts";
 
 const ALLOWED_ORIGIN = "https://almugtaba2000.github.io";
