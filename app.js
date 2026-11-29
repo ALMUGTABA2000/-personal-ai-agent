@@ -17,7 +17,7 @@ async function isCompromisedPassword(password){
   const response=await fetch('https://api.pwnedpasswords.com/range/'+hash.slice(0,5),{headers:{'Add-Padding':'true'},cache:'no-store'});
   if(!response.ok)throw Error('تعذر الاتصال بخدمة فحص كلمات المرور المسرّبة؛ لم يتم إنشاء الحساب. حاول لاحقاً.');
   const suffix=hash.slice(5);
-  const lines=(await response.text()).split(/\\r?\\n/);
+  const lines=(await response.text()).split(/\r?\n/);
   return lines.some(line=>{const parts=line.trim().split(':');return parts[0]?.toUpperCase()===suffix&&Number(parts[1])>0});
 }
 async function connect(){const c=getConfig();if(!c){setView('setup');return}createClient(c);const r=await db.auth.getSession();if(r.error)throw r.error;user=r.data.session?.user||null;setView(user?'work':'auth');if(user){loadTab(tab);startBridge()}else stopBridge();db.auth.onAuthStateChange((_e,s)=>{user=s?.user||null;setView(user?'work':'auth');if(user){loadTab(tab);startBridge()}else stopBridge()})}
