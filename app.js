@@ -28,7 +28,7 @@ async function invokeAgentMessage(message){
   const sessionResult=await db.auth.getSession(),accessToken=sessionResult.data?.session?.access_token;
   if(!accessToken)throw Error('انتهت جلسة الدخول.');
   const cfg=getConfig();if(!cfg?.url||!cfg?.key)throw Error('إعداد اتصال Supabase غير مكتمل.');
-  const endpoint=cfg.url.replace(/\\/+$/,'')+'/functions/v1/agent-orchestrator';
+  let baseUrl=cfg.url;while(baseUrl.endsWith('/'))baseUrl=baseUrl.slice(0,-1);const endpoint=baseUrl+'/functions/v1/agent-orchestrator';
   const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','apikey':cfg.key,'Authorization':'Bearer '+accessToken},body:JSON.stringify({message}),signal:AbortSignal.timeout(65000)});
   if(!response.ok){const raw=await response.text().catch(()=> '');let payload={};try{payload=JSON.parse(raw)}catch{}throw Error(payload.detail||payload.error||('HTTP '+response.status+' '+raw.slice(0,300)))}
   if(!response.body)throw Error('المتصفح لا يدعم عرض الرد المتدفق.');
