@@ -1,7 +1,6 @@
 import { normalizeFilePath } from "./security.ts";
 
 const ALLOWED_ORIGIN = "https://almugtaba2000.github.io";
-const OWNER_HISTORY_CUTOFF = "2026-11-29T16:00:00.000Z";
 const REPOSITORY = "KTUS-Business-Management-Technology/KTUS";
 const GITHUB_API = "https://api.github.com";
 const MAX_FILE_BYTES = 32 * 1024;
@@ -62,15 +61,19 @@ Deno.serve(async (req: Request) => {
   const { data: authData, error: authError } = await supabase.auth.getUser(jwt);
   if (authError || !authData.user) return json({ error: "UNAUTHENTICATED" }, 401);
 
-  // Only the pre-existing owner account that had agent history before this bridge
-  // was introduced may access the connected private KTUS repository.
-  const { data: priorRuns, error: historyError } = await supabase
-    .from("agent_runs")
-    .select("id")
+  // A private allowlist table is readable only by service_role. The owner UUID
+  // is stored in the database, never embedded in this public source repository.
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+  if (!serviceRoleKey) return json({ error: "SUPABASE_SERVICE_ROLE_NOT_CONFIGURED" }, 503);
+  const admin = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+  const { data: allowlistedOwner, error: allowlistError } = await admin
+    .from("agent_ktus_bridge_allowlist")
+    .select("owner_id")
     .eq("owner_id", authData.user.id)
-    .lt("created_at", OWNER_HISTORY_CUTOFF)
-    .limit(1);
-  if (historyError || !priorRuns?.length) return json({ error: "OWNER_NOT_ALLOWED" }, 403);
+    .maybeSingle();
+  if (allowlistError || !allowlistedOwner) return json({ error: "OWNER_NOT_ALLOWED" }, 403);
 
   const token = Deno.env.get("KTUS_GITHUB_TOKEN") || "";
   if (!token) return json({ error: "GITHUB_SECRET_NOT_CONFIGURED" }, 503);
