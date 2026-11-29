@@ -239,7 +239,7 @@ Deno.serve(async (req: Request) => {
         };
 
         const invokeKtusBridge = async (action: string, path?: string) => {
-          const endpoint = supabaseUrl.replace(/\\/+$/, "") + "/functions/v1/ktus-github-bridge";
+          const endpoint = supabaseUrl.replace(/\/+$/, "") + "/functions/v1/ktus-github-bridge";
           const response = await fetch(endpoint, {
             method: "POST",
             signal: AbortSignal.timeout(15000),
