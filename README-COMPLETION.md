@@ -1,18 +1,25 @@
-# Personal AI Agent — Free Completion Pack
+# Personal AI Agent — Project Notes
 
-## Files
-- `app.js`: connects the existing Arabic RTL interface to Supabase Auth and tables.
-- `.github/workflows/pages.yml`: deploys the repository to GitHub Pages.
-- `supabase/schema.sql`: creates the four tables and per-user RLS policies.
+هذه الوثيقة تصف المشروع المنشور حالياً، ولا تتطلب تشغيل ملف SQL من حزمة قديمة.
 
-## Required setup
-1. In Supabase SQL Editor, run `supabase/schema.sql`.
-2. Enable Email auth in Supabase.
-3. In the app, enter only the Supabase project URL and anon/public key.
-4. Never put the `service_role` key in browser code.
+## الملفات الأساسية
+- `index.html`: صفحة التطبيق وتحميل الإعداد العام ثم `app.js`.
+- `config.js`: عنوان Supabase ومفتاح `publishable` العام فقط.
+- `app.js`: واجهة عربية، تسجيل دخول، قراءة وكتابة سجلات المستخدم، وطلب الوكيل مع بث الرد.
+- `styles.css`, `manifest.webmanifest`, `assets/icon.svg`: التنسيق وأصول PWA.
+- `.github/workflows/pages.yml`: النشر إلى GitHub Pages.
 
-## Publish
-Enable GitHub Pages using GitHub Actions in repository Settings → Pages. The workflow deploys on pushes to `main`.
+## الخدمات
+- Supabase Auth وPostgres للمصادقة والبيانات.
+- Supabase Edge Function `agent-orchestrator` للتحقق من JWT وتشغيل طلب النموذج.
+- متغيرات النموذج تحفظ كأسرار خادمية: `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`.
+- لا يوجد اعتماد على Railway Agent المدفوع أو Vercel.
 
-## Important limitation
-This is a secure starter workspace with login and CRUD for projects, tasks, memories, and an approvals list. It does not yet call external AI models or perform external actions. Those require a server-side gateway and provider credentials; no secret key belongs in this static frontend.
+## إعداد المتصفح
+يحمّل التطبيق `window.PIA_CONFIG` من `config.js`. وإذا وُجد إعداد محلي مكتمل يستخدمه؛ وإذا كان ناقصاً يرجع إلى الإعداد الافتراضي. لا تضف `service_role` أو أي مفتاح سري إلى ملفات المتصفح.
+
+## قاعدة البيانات والأمان
+تستخدم جداول المشروع `owner_id` مع RLS. تشمل البنية الحالية جداول المشاريع والمهام والذاكرة والموافقات وسجل النشاط وتشغيل الوكيل وخطواته والتكاملات والأتمتة والمستندات ومقاطعها ومسارات النماذج. لا تنفذ إعادة إنشاء للمخطط فوق قاعدة البيانات الحالية.
+
+## حدود التشغيل
+الوكيل الحالي يرسل الطلب إلى خطوة تنسيق واحدة. الفريق متعدد الأدوار ما زال توسعاً مستقبلياً وليس عدة نماذج مستقلة تعمل الآن. كما أن توفر مزود النموذج وسرعته مرتبطان بحصصه وخدمته؛ لا توجد ضمانة مجانية غير محدودة.
