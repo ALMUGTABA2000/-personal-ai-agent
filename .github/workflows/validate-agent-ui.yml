@@ -1,0 +1,36 @@
+name: Validate Personal Agent UI
+
+on:
+  push:
+    branches:
+      - "feat/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate JavaScript syntax
+        run: node --check app.js
+
+      - name: Verify GitHub bridge UI wiring
+        run: |
+          grep -q 'data-tab="github"' index.html
+          grep -q "personal-agent-github-bridge" app.js
+          grep -q "data-github-action=\"status\"" app.js
+          grep -q "data-github-action=\"branches\"" app.js
+          grep -q "data-github-action=\"read_file\"" app.js
