@@ -110,3 +110,13 @@ The following Edge Function sources are synchronized with the active project as 
 - Web research RPC and private KTUS bridge allowlist migrations are included for reproducible schema history. They are already applied to the connected project; do not reapply manually outside the Supabase migration workflow.
 
 The KTUS bridge uses a server-side owner allowlist and a repository-scoped read-only GitHub token. No token is stored in this repository.
+
+ 
+## Source of deployed Supabase functions
+The following Edge Function sources are synchronized with the active project as of 2026-11-30:
+- `agent-orchestrator` (deployed version 43)
+- `agent-queue-worker` (deployed version 18)
+- `ktus-github-bridge` (deployed version 2; read-only)
+- Web research RPC and private KTUS bridge allowlist migrations are included for reproducible schema history. They are already applied to the connected project; do not reapply manually outside the Supabase migration workflow.
+
+The KTUS bridge uses a server-side owner allowlist and a repository-scoped read-only GitHub token. No token is stored in this repository.
