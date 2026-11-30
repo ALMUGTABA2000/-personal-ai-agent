@@ -30,7 +30,11 @@ jobs:
       - name: Verify GitHub bridge UI wiring
         run: |
           grep -q 'data-tab="github"' index.html
+          grep -q 'data-tab="integrations"' index.html
+          grep -q "integrationCatalog" app.js
+          grep -q "if(name==='integrations')await integrations()" app.js
           grep -q "personal-agent-github-bridge" app.js
           grep -q "data-github-action=\"status\"" app.js
           grep -q "data-github-action=\"branches\"" app.js
           grep -q "data-github-action=\"read_file\"" app.js
+
