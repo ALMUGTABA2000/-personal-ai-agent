@@ -111,3 +111,8 @@ The following Edge Function sources are synchronized with the active project as 
 - Web research RPC and private KTUS bridge allowlist migrations are included for reproducible schema history. They are already applied to the connected project; do not reapply manually outside the Supabase migration workflow.
 
 The KTUS bridge uses a server-side owner allowlist and a repository-scoped read-only GitHub token. No token is stored in this repository.
+
+
+## Authenticated table privilege hardening
+- Migration `20261130090300_harden_authenticated_table_privileges_20261130.sql` revokes `TRUNCATE`, `REFERENCES`, and `TRIGGER` from the browser-facing `authenticated` role on the affected tables. `TRUNCATE` bypasses row-level security; ordinary application CRUD privileges and owner-scoped RLS policies remain intact.
+- This migration has already been applied to the connected Supabase project. It is committed here to keep repository history reproducible; do not apply it a second time outside the migration workflow.
