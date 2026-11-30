@@ -116,3 +116,19 @@ The KTUS bridge uses a server-side owner allowlist and a repository-scoped read-
 ## Authenticated table privilege hardening
 - Migration `20261130090300_harden_authenticated_table_privileges_20261130.sql` revokes `TRUNCATE`, `REFERENCES`, and `TRIGGER` from the browser-facing `authenticated` role on the affected tables. `TRUNCATE` bypasses row-level security; ordinary application CRUD privileges and owner-scoped RLS policies remain intact.
 - This migration has already been applied to the connected Supabase project. It is committed here to keep repository history reproducible; do not apply it a second time outside the migration workflow.
+
+## Server-side OAuth foundation (Google and Microsoft)
+- The `integration-oauth` Edge Function implements the Authorization Code flow with PKCE and one-time, expiring, hashed `state` values. The callback consumes state atomically before exchanging the code.
+- The first connection scope is identity-only: Google requests `openid email profile`; Microsoft requests `openid profile email offline_access`. This does not grant Gmail, Drive, Outlook, calendar, sending, or publishing access.
+- Provider access/refresh tokens are encrypted with AES-256-GCM before storage in `integration_credentials`. The encryption key is an Edge Function secret and is never stored in GitHub or returned to the browser. OAuth state and credential tables have RLS enabled and no grants for `anon` or `authenticated`; only `service_role` can access them.
+- The function uses `verify_jwt=false` because the provider callback cannot carry a Supabase user JWT. The POST start action independently validates the caller with `auth.getUser(jwt)`; the GET callback accepts only a valid, unexpired, unused, random state created for an authenticated owner.
+- The connection is intentionally not enabled until all server secrets are configured. Required Edge Function secrets:
+  - `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET`
+  - `MICROSOFT_OAUTH_CLIENT_ID` and `MICROSOFT_OAUTH_CLIENT_SECRET`
+  - `INTEGRATION_TOKEN_ENCRYPTION_KEY`: a base64-encoded 32-byte random key (generate locally with `openssl rand -base64 32`; do not paste it into chat, source code, or GitHub).
+  - Optional `INTEGRATION_OAUTH_REDIRECT_URI`: defaults to `https://vfckecrncvcxoloflaqm.supabase.co/functions/v1/integration-oauth`.
+  - Optional `INTEGRATION_OAUTH_APP_URL`: defaults to the published GitHub Pages app URL.
+- Register the exact callback URL above in each provider's OAuth application. Use a Google OAuth Web application and a Microsoft Web/confidential-client registration. Store the client ID and client secret only in Supabase Edge Function Secrets.
+- The function stores no provider secrets in `public.integrations.metadata`; the browser can read only the previously granted safe status columns.
+- Token refresh, provider API access, email reading/sending, calendar access, publishing, and external actions are not enabled in this first stage. Each additional scope and action requires a separate implementation and explicit user approval.
+- Migration `20261130110000_add_server_only_oauth_state_and_encrypted_credentials.sql` has been applied to the connected Supabase project and is committed here for reproducibility.
