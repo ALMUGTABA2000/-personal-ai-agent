@@ -24,5 +24,7 @@ jobs:
         run: deno check supabase/functions/agent-queue-worker/index.ts
       - name: Type-check KTUS bridge
         run: deno check supabase/functions/ktus-github-bridge/index.ts
+      - name: Type-check OAuth integration
+        run: deno check supabase/functions/integration-oauth/index.ts
       - name: Test KTUS bridge path validation
         run: deno test --allow-read supabase/functions/ktus-github-bridge/index_test.ts
