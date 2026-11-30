@@ -97,8 +97,9 @@ async function startOAuth(req: Request) {
   if (userError || !userData.user) return json({ error: "INVALID_SESSION" }, 401);
 
   const body = await req.json().catch(() => ({}));
-  const providerName = body?.provider;
-  if (providerName !== "google" && providerName !== "microsoft") return json({ error: "UNSUPPORTED_PROVIDER" }, 400);
+  const rawProvider = body?.provider;
+  if (rawProvider !== "google" && rawProvider !== "microsoft") return json({ error: "UNSUPPORTED_PROVIDER" }, 400);
+  const providerName: "google" | "microsoft" = rawProvider;
   const provider = providers[providerName];
   if (!provider.clientId || !provider.clientSecret || !Deno.env.get("INTEGRATION_TOKEN_ENCRYPTION_KEY")) {
     return json({ error: "OAUTH_PROVIDER_NOT_CONFIGURED", provider: providerName, message: "يحتاج هذا المزود إلى Client ID وClient Secret ومفتاح تشفير على الخادم." }, 503);
