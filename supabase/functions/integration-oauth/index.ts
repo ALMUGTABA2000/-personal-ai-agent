@@ -73,7 +73,7 @@ async function encryptTokens(tokens: Record<string, unknown>) {
   }
   if (raw.length !== 32) throw new Error("TOKEN_ENCRYPTION_KEY_INVALID");
   const iv = randomBytes(12);
-  const key = await crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt"]);
+  const keyBuffer = new ArrayBuffer(raw.length);\n  new Uint8Array(keyBuffer).set(raw);\n  const key = await crypto.subtle.importKey("raw", keyBuffer, { name: "AES-GCM" }, false, ["encrypt"]);
   const plaintext = new TextEncoder().encode(JSON.stringify(tokens));
   const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plaintext));
   return { ciphertext: base64url(ciphertext), iv: base64url(iv) };
