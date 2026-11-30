@@ -181,8 +181,40 @@ async function agentChat(){
     }finally{button.disabled=false;button.textContent='إرسال إلى الوكيل'}
   };
 }
-async function loadTab(name){tab=name;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));if(!db||!user)return;msg('جارٍ تحميل البيانات…');try{if(name==='dashboard')await dashboard();if(name==='projects')await projects();if(name==='tasks')await tasks();if(name==='memories')await memories();if(name==='approvals')await approvals();if(name==='skills')await skills();if(name==='prospects')await prospects();if(name==='sales')await sales();if(name==='agent')await agentChat();msg('')}catch(e){console.error(e);msg(e.message||'تعذر تحميل البيانات. تحقق من RLS وصلاحيات الجداول.',true);$('view').innerHTML=empty('تعذر تحميل البيانات. أعد المحاولة بعد التحقق من الاتصال والصلاحيات.')}}
-document.addEventListener('click',async e=>{const t=e.target.closest('[data-tab]');if(t){loadTab(t.dataset.tab);return}const ps=e.target.closest('[data-prospect-save]');if(ps){try{await saveProspect(ps.dataset.prospectSave)}catch(x){msg(x.message||'تعذر حفظ الفرصة.',true)}return}const d=e.target.closest('[data-del]');if(d){if(!confirm('حذف هذا السجل نهائياً؟'))return;try{const r=await db.from(d.dataset.del).delete().eq('id',d.dataset.id);if(r.error)throw r.error;msg('تم الحذف.');loadTab(tab)}catch(x){msg(x.message,true)}return}const a=e.target.closest('[data-approval]');if(a){if(!confirm('تأكيد تسجيل القرار؟ لن ينفذ هذا أي إجراء خارجي.'))return;try{const r=await db.from('approvals').update({status:a.dataset.approval,decided_at:new Date().toISOString(),decision_note:'قرار المستخدم من لوحة الوكيل'}).eq('id',a.dataset.id);if(r.error)throw r.error;msg('تم تسجيل القرار.');loadTab('approvals')}catch(x){msg(x.message,true)}}});
+
+async function callGithubReadOnlyBridge(action,path){
+ const {data,error}=await db.functions.invoke('personal-agent-github-bridge',{body:{action,...(path?{path}:{})}});
+ if(error)throw new Error(error.message||'تعذر الاتصال بجسر GitHub.');
+ if(!data||data.error)throw new Error(data?.error||'لم يرجع الجسر بيانات صالحة.');
+ return data;
+}
+async function runGithubBridgeAction(action){
+ const output=$('github-bridge-output'),buttons=[...document.querySelectorAll('[data-github-action]')];
+ buttons.forEach(b=>b.disabled=true);
+ output.textContent='جارٍ الاتصال بالجسر الآمن…';
+ try{
+  const path=$('github-file-path')?.value.trim()||'';
+  if(action==='read_file'&&!path)throw new Error('اكتب مسار الملف أولاً، مثل README.md أو app.js.');
+  const data=await callGithubReadOnlyBridge(action,path);
+  let display;
+  if(action==='read_file'){
+   const text=String(data.content||'');
+   display='الملف: '+data.path+'\nالحجم: '+data.size+' بايت\nSHA: '+data.sha+'\n\n'+text.slice(0,16000)+(text.length>16000?'\n\n[تم اختصار العرض داخل الواجهة]':'');
+  }else display=JSON.stringify(data,null,2);
+  output.textContent=display;
+  msg(action==='status'?'تم التحقق من حالة جسر GitHub.':action==='branches'?'تم جلب الفروع للقراءة فقط.':'تمت قراءة الملف دون تعديل المستودع.');
+ }catch(error){
+  output.textContent='تعذر إكمال الطلب: '+(error?.message||'خطأ غير معروف')+'\n\nتحقق من إعداد KTUS_GITHUB_TOKEN في أسرار Supabase، ومن سماح حسابك في قائمة الجسر.';
+  msg('تعذر استخدام جسر GitHub: '+(error?.message||'خطأ غير معروف'),true);
+ }finally{buttons.forEach(b=>b.disabled=false)}
+}
+async function githubBridge(){
+ $('view').innerHTML=shell('جسر GitHub الآمن','اتصال قراءة فقط بمستودع الوكيل. هذه الواجهة لا تنشئ فروعاً ولا تعدّل الملفات ولا تنشر أي شيء.','<div class="actions"><button data-github-action="status">فحص الاتصال</button><button class="secondary" data-github-action="branches">عرض الفروع</button></div><label>مسار ملف للقراءة<input id="github-file-path" maxlength="240" placeholder="مثال: README.md أو app.js"></label><button class="secondary" data-github-action="read_file">قراءة الملف</button><pre id="github-bridge-output" class="card" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:520px;overflow:auto;margin-top:14px">يتم فحص الاتصال…</pre><p class="muted">النطاق الحالي: حالة المستودع، الفروع، وقراءة الملفات النصية المسموح بها فقط. أي تعديل أو نشر يحتاج مراجعة منفصلة.</p>');
+ await runGithubBridgeAction('status');
+}
+
+async function loadTab(name){tab=name;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));if(!db||!user)return;msg('جارٍ تحميل البيانات…');try{if(name==='dashboard')await dashboard();if(name==='projects')await projects();if(name==='tasks')await tasks();if(name==='memories')await memories();if(name==='approvals')await approvals();if(name==='skills')await skills();if(name==='prospects')await prospects();if(name==='sales')await sales();if(name==='agent')await agentChat();if(name==='github')await githubBridge();msg('')}catch(e){console.error(e);msg(e.message||'تعذر تحميل البيانات. تحقق من RLS وصلاحيات الجداول.',true);$('view').innerHTML=empty('تعذر تحميل البيانات. أعد المحاولة بعد التحقق من الاتصال والصلاحيات.')}}
+document.addEventListener('click',async e=>{const gb=e.target.closest('[data-github-action]');if(gb){await runGithubBridgeAction(gb.dataset.githubAction);return}const t=e.target.closest('[data-tab]');if(t){loadTab(t.dataset.tab);return}const ps=e.target.closest('[data-prospect-save]');if(ps){try{await saveProspect(ps.dataset.prospectSave)}catch(x){msg(x.message||'تعذر حفظ الفرصة.',true)}return}const d=e.target.closest('[data-del]');if(d){if(!confirm('حذف هذا السجل نهائياً؟'))return;try{const r=await db.from(d.dataset.del).delete().eq('id',d.dataset.id);if(r.error)throw r.error;msg('تم الحذف.');loadTab(tab)}catch(x){msg(x.message,true)}return}const a=e.target.closest('[data-approval]');if(a){if(!confirm('تأكيد تسجيل القرار؟ لن ينفذ هذا أي إجراء خارجي.'))return;try{const r=await db.from('approvals').update({status:a.dataset.approval,decided_at:new Date().toISOString(),decision_note:'قرار المستخدم من لوحة الوكيل'}).eq('id',a.dataset.id);if(r.error)throw r.error;msg('تم تسجيل القرار.');loadTab('approvals')}catch(x){msg(x.message,true)}}});
 $('save-config').onclick=async()=>{const url=$('sb-url').value.trim().replace(/\/+$/,''),key=$('sb-key').value.trim();if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)||!key){msg('أدخل رابطاً صحيحاً ومفتاح anon/public فقط.',true);return}localStorage.setItem(KEY,JSON.stringify({url,key}));try{await connect();msg('تم الاتصال.')}catch(e){msg(e.message,true)}};
 $('signin').onclick=async()=>{try{const r=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(r.error)throw r.error;user=r.data.user;setView('work');loadTab(tab);startBridge();msg('تم تسجيل الدخول.')}catch(e){msg(e.message,true)}};
 $('signup').onclick=async()=>{const password=$('password').value,button=$('signup');if(password.length<12){msg('استخدم كلمة مرور من 12 حرفاً على الأقل.',true);return}button.disabled=true;try{if(await isCompromisedPassword(password)){msg('كلمة المرور ظهرت في تسريبات سابقة. اختر كلمة مرور مختلفة تماماً.',true);return}const r=await db.auth.signUp({email:$('email').value.trim(),password});if(r.error)throw r.error;if(r.data.session){user=r.data.user;setView('work');loadTab(tab);startBridge()}else msg('تحقق من بريدك الإلكتروني لتأكيد الحساب ثم سجّل الدخول.')}catch(e){msg(e.message,true)}finally{button.disabled=false}};
