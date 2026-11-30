@@ -157,7 +157,9 @@ async function handleCallback(url: URL) {
     .maybeSingle();
   if (stateError || !oauthState) return redirectResult("oauth", "expired_or_replayed");
 
-  const providerName = oauthState.provider as keyof typeof providers;
+  const rawProviderName = oauthState.provider;
+  if (rawProviderName !== "google" && rawProviderName !== "microsoft") return redirectResult("oauth", "invalid_state");
+  const providerName: "google" | "microsoft" = rawProviderName;
   const provider = providers[providerName];
   const encryptionKey = Deno.env.get("INTEGRATION_TOKEN_ENCRYPTION_KEY") ?? "";
   if (!provider?.clientId || !provider.clientSecret || !encryptionKey) {
