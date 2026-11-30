@@ -66,30 +66,50 @@ Deno.serve(async (req: Request) => {
           const normalizedMessage = message.replace(/[\s\u200f\u200e]+/g, " ").trim();
           const localTool = async (): Promise<string | null> => {
           if (/^(?:افحص|تحقق|اعرض)\s+(?:لي\s+)?(?:حالة\s+)?(?:النظام|الوكيل|الذكاء\s+الاصطناعي)[.!؟]?$/u.test(normalizedMessage)) {
-            const [projectCount, taskCount, memoryCount, recentRuns] = await Promise.all([
+            const [projectCount, taskCount, memoryCount, recentRuns, failedRuns24h, skills, integrations, pendingApprovals, modelRoutes] = await Promise.all([
               supabase.from("projects").select("id", { count: "exact", head: true }).eq("owner_id", ownerId),
               supabase.from("tasks").select("id", { count: "exact", head: true }).eq("owner_id", ownerId),
               supabase.from("memories").select("id", { count: "exact", head: true }).eq("owner_id", ownerId),
-              supabase.from("agent_runs").select("id,status,created_at,error_message,metadata").eq("owner_id", ownerId).order("created_at", { ascending: false }).limit(5)
+              supabase.from("agent_runs").select("id,status,created_at,error_message,metadata").eq("owner_id", ownerId).order("created_at", { ascending: false }).limit(8),
+              supabase.from("agent_runs").select("id", { count: "exact", head: true }).eq("owner_id", ownerId).eq("status", "failed").gte("created_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()),
+              supabase.from("agent_skills").select("slug,status,risk_level").eq("owner_id", ownerId).limit(100),
+              supabase.from("integrations").select("provider,display_name,status").eq("owner_id", ownerId).limit(30),
+              supabase.from("approvals").select("action_type,risk_level,description,requested_at").eq("owner_id", ownerId).eq("status", "pending").order("requested_at", { ascending: false }).limit(10),
+              supabase.from("agent_model_routes").select("role,provider,model_id,enabled,priority").eq("owner_id", ownerId).order("priority", { ascending: true }).limit(30)
             ]);
-            for (const result of [projectCount, taskCount, memoryCount, recentRuns]) if (result.error) throw result.error;
+            for (const result of [projectCount, taskCount, memoryCount, recentRuns, failedRuns24h, skills, integrations, pendingApprovals, modelRoutes]) if (result.error) throw result.error;
             const providerHost = baseUrl ? (() => { try { return new URL(baseUrl).hostname; } catch { return "عنوان غير صالح"; } })() : "غير مضبوط";
             const providerName = !baseUrl ? "غير محدد" : baseUrl.includes("generativelanguage.googleapis.com") ? "Google Gemini" : providerHost;
+            const skillRows = skills.data || [];
+            const integrationRows = integrations.data || [];
+            const approvalRows = pendingApprovals.data || [];
+            const enabledRoutes = (modelRoutes.data || []).filter((x: any) => x.enabled);
             const runLines = (recentRuns.data || []).map((x: any, i: number) =>
               (i + 1) + ". " + x.status + " — " + new Date(x.created_at).toLocaleString("ar") +
               (x.error_message ? " — " + x.error_message.slice(0, 140) : ""));
+            const integrationLines = integrationRows.map((x: any) =>
+              "• " + (x.display_name || x.provider) + ": " + x.status + " (" + x.provider + ")");
+            const approvalLines = approvalRows.map((x: any) =>
+              "• " + x.action_type + " / " + x.risk_level + ": " + String(x.description || "").slice(0, 160));
             return [
-              "فحص حالة الوكيل (قراءة فقط):",
+              "فحص حالة الوكيل (قراءة فقط، ضمن بيانات حسابك):",
               "• المصادقة: تم التحقق من جلسة المستخدم.",
               "• محرك الأدوات المحلي: متاح.",
               "• الطلبات المركبة: مشروع + 1 إلى 8 مهام، مع التحقق من الربط.",
               "• مزود النموذج: " + providerName,
-              "• LLM_API_KEY: " + (apiKey ? "موجود" : "غير مضبوط"),
+              "• LLM_API_KEY: " + (apiKey ? "موجود (لم يتم اختبار الاستجابة)" : "غير مضبوط"),
               "• LLM_BASE_URL: " + (baseUrl ? "موجود" : "غير مضبوط"),
               "• LLM_MODEL: " + (model ? "موجود" : "غير مضبوط"),
-              "• Groq fallback: " + (Deno.env.get("GROQ_API_KEY") ? "مفتاحه موجود" : "غير مضبوط"),
-              "• تنبيه: وجود المفاتيح لا يثبت أن المزود يستجيب؛ لم يتم إرسال طلب اختبار مدفوع.",
+              "• Groq fallback: " + (Deno.env.get("GROQ_API_KEY") ? "مفتاحه موجود (غير مختبر)" : "غير مضبوط"),
+              "• مسارات النماذج المفعلة في قاعدة البيانات: " + enabledRoutes.length,
+              "• المهارات: " + skillRows.length + " إجمالاً؛ " + skillRows.filter((x: any) => x.status === "active").length + " نشطة؛ " + skillRows.filter((x: any) => x.status === "draft").length + " مسودات.",
+              "• التكاملات: " + integrationRows.length + " مسجلة؛ لا تُعرض أي رموز أو مراجع أسرار.",
+              ...(integrationLines.length ? integrationLines : ["• لا توجد تكاملات مرتبطة حالياً."]),
+              "• الموافقات المعلقة: " + approvalRows.length,
+              ...(approvalLines.length ? approvalLines : ["• لا توجد موافقات معلقة."]),
+              "• العمليات الفاشلة خلال آخر 24 ساعة: " + (failedRuns24h.count || 0),
               "• بياناتك: " + (projectCount.count || 0) + " مشاريع، " + (taskCount.count || 0) + " مهام، " + (memoryCount.count || 0) + " ذكريات.",
+              "• تنبيه: لا يتم فحص جدول cron أو صحة مزود النموذج من خلال هذا الفحص؛ وجود المفاتيح لا يثبت أن المزود يستجيب.",
               "آخر عمليات الوكيل:",
               ...(runLines.length ? runLines : ["لا توجد عمليات سابقة."])
             ].join("\n");
