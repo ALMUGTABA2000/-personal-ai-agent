@@ -64,7 +64,7 @@ export class DockerSandboxRuntime implements SandboxRuntime {
     } catch (error) {
       status = "unavailable"; stderr = error instanceof Error ? error.message.slice(0, 500) : "Sandbox setup failed.";
     } finally {
-      if (containerId) { try { await this.command(["rm", "--force", containerId], 5_000); } catch { /* alert on orphan cleanup operationally */ } }
+      try { await this.command(["rm", "--force", containerId || containerName], 5_000); } catch { /* alert on orphan cleanup operationally */ }
       await Deno.remove(workspace, { recursive: true }).catch(() => {});
     }
     return this.result(status, exitCode, stdout, stderr, request.actionHash, startedAt);
