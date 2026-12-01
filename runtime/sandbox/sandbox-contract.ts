@@ -18,7 +18,7 @@ export type SandboxExecutionResult = {
   status: "passed" | "failed" | "timed_out" | "unavailable";
   exitCode: number | null; stdout: string; stderr: string; actionHash: string;
   startedAt: string; finishedAt: string; runtime: "docker";
-  networkEnabled: false; secretsMounted: false; productionAccess: false; artifactsPersisted: false;
+  networkEnabled: boolean; secretsMounted: boolean; productionAccess: boolean; artifactsPersisted: boolean;
 };
 
 function stableJson(value: unknown): string {
