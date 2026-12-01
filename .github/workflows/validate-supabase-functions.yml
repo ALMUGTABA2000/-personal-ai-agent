@@ -28,3 +28,5 @@ jobs:
         run: deno check supabase/functions/integration-oauth/index.ts
       - name: Test KTUS bridge path validation
         run: deno test --allow-read supabase/functions/ktus-github-bridge/index_test.ts
+      - name: Test skill activation gate
+        run: deno test supabase/functions/_shared/skill-gate_test.ts
