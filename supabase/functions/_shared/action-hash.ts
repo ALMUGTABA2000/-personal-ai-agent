@@ -1,4 +1,6 @@
 export type ExactActionInput = {
+  ownerId: string;
+  runId: string;
   actionType: string;
   riskLevel: "high" | "critical";
   description: string;
@@ -42,7 +44,9 @@ function canonicalJson(value: unknown, depth = 0, budget = { nodes: 0 }): string
  * checked separately by the approval lookup; the digest binds action details.
  */
 export async function createExactActionHash(input: ExactActionInput): Promise<string> {
-  if (!input || typeof input.actionType !== "string" ||
+  if (!input || typeof input.ownerId !== "string" || input.ownerId.trim().length < 1 ||
+      typeof input.runId !== "string" || input.runId.trim().length < 1 ||
+      typeof input.actionType !== "string" ||
       input.actionType.trim().length < 1 || input.actionType.length > 100 ||
       !["high", "critical"].includes(input.riskLevel) ||
       typeof input.description !== "string" ||
@@ -53,6 +57,8 @@ export async function createExactActionHash(input: ExactActionInput): Promise<st
 
   const canonical = canonicalJson({
     schemaVersion: 1,
+    ownerId: input.ownerId,
+    runId: input.runId,
     actionType: input.actionType,
     riskLevel: input.riskLevel,
     description: input.description,
