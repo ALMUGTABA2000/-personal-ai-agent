@@ -96,6 +96,8 @@ export async function createStoredActionApproval(
   let actionHash: string;
   try {
     actionHash = await createExactActionHash({
+      ownerId: input.ownerId,
+      runId: input.runId,
       actionType: input.actionType,
       riskLevel: input.riskLevel,
       description: input.description,
