@@ -26,6 +26,10 @@ jobs:
         run: deno test supabase/functions/_shared/workflow-planner_test.ts
       - name: Type-check tool catalogue and workflow planner
         run: deno check supabase/functions/_shared/agent-tool-catalog.ts supabase/functions/_shared/workflow-planner.ts
+      - name: Test audited automation catalogue
+        run: deno test supabase/functions/_shared/agent-automation-catalog_test.ts
+      - name: Type-check automation catalogue
+        run: deno check supabase/functions/_shared/agent-automation-catalog.ts
       - name: Type-check isolated sandbox modules
         run: deno check runtime/sandbox/sandbox-contract.ts runtime/sandbox/sandbox-runner.ts runtime/sandbox/docker-runtime.ts
       - name: Test approval-bound sandbox runner
