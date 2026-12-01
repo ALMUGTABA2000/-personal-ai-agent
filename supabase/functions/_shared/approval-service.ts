@@ -85,9 +85,13 @@ export async function createStoredActionApproval(
   db: ApprovalCreateClient,
   input: StoredApprovalCreateInput,
 ): Promise<StoredApprovalCreateResult> {
+  const ownerId = typeof input.ownerId === "string" ? input.ownerId.trim() : "";
+  const runId = typeof input.runId === "string" ? input.runId.trim() : "";
+  const actionType = typeof input.actionType === "string" ? input.actionType.trim() : "";
+  const description = typeof input.description === "string" ? input.description.trim() : "";
   const expiry = Date.parse(input.expiresAt);
   const now = input.now ?? Date.now();
-  if (!input.ownerId || !input.runId || !Number.isFinite(expiry) ||
+  if (!ownerId || !runId || !Number.isFinite(expiry) ||
       !Number.isFinite(now) || expiry <= now ||
       expiry > now + 7 * 24 * 60 * 60 * 1000 + 60_000) {
     return { ok: false, reason: "approval_context_invalid" };
@@ -96,11 +100,11 @@ export async function createStoredActionApproval(
   let actionHash: string;
   try {
     actionHash = await createExactActionHash({
-      ownerId: input.ownerId,
-      runId: input.runId,
-      actionType: input.actionType,
+      ownerId,
+      runId,
+      actionType,
       riskLevel: input.riskLevel,
-      description: input.description,
+      description,
       payload: input.payload,
     });
   } catch {
@@ -109,11 +113,11 @@ export async function createStoredActionApproval(
 
   const table = db.from("approvals") as ApprovalInsertQuery;
   const { data, error } = await table.insert({
-    owner_id: input.ownerId,
-    run_id: input.runId,
-    action_type: input.actionType,
+    owner_id: ownerId,
+    run_id: runId,
+    action_type: actionType,
     risk_level: input.riskLevel,
-    description: input.description,
+    description,
     payload: input.payload,
     action_hash: actionHash,
     status: "pending",
