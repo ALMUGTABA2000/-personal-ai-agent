@@ -18,6 +18,7 @@ export type ConnectorExecutionContext = {
   requestId: string;
   idempotencyKey?: string;
   approvedActionHash?: string;
+  approvalValidated?: boolean;
 };
 
 export type ConnectorRequest<TInput> = {
@@ -64,7 +65,7 @@ export function validateConnectorPreflight(
     return { allowed: false, reason: "required_scope_missing" };
   }
   if (operation.effect === "financial" || operation.effect === "external_write" || operation.requiresApproval) {
-    if (!context.approvedActionHash) return { allowed: false, reason: "exact_action_approval_required" };
+    if (!context.approvedActionHash || context.approvalValidated !== true) return { allowed: false, reason: "exact_action_approval_required" };
   }
   if (operation.idempotent && !context.idempotencyKey) {
     return { allowed: false, reason: "idempotency_key_required" };
