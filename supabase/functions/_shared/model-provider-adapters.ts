@@ -12,6 +12,7 @@ function baseUrl(c: RuntimeModelConfig): URL {
   if (c.provider === "ollama") {
     const loopback = ["localhost","127.0.0.1","[::1]"].includes(u.hostname);
     if (u.protocol !== "https:" && !(u.protocol === "http:" && loopback)) throw new ModelAdapterError("OLLAMA_ENDPOINT_MUST_BE_LOCAL_OR_HTTPS","configuration");
+    if (!loopback && !c.apiKey?.trim()) throw new ModelAdapterError("REMOTE_OLLAMA_AUTH_REQUIRED","configuration");
   } else if (u.protocol !== "https:") throw new ModelAdapterError("CLOUD_PROVIDER_REQUIRES_HTTPS","configuration");
   if (c.provider !== "ollama" && !c.apiKey?.trim()) throw new ModelAdapterError("MODEL_CREDENTIAL_MISSING","configuration");
   return u;
