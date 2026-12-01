@@ -30,3 +30,5 @@ jobs:
         run: deno test --allow-read supabase/functions/ktus-github-bridge/index_test.ts
       - name: Test skill activation gate
         run: deno test supabase/functions/_shared/skill-gate_test.ts
+      - name: Test internal tool registry authorization
+        run: deno test supabase/functions/_shared/tool-registry_test.ts
