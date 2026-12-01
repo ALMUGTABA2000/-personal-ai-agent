@@ -27,7 +27,7 @@ Provider free tiers have changing request, token, model, and daily limits; they 
 
 ## Current status
 - Deterministic selection/fallback policy and unit tests: added in this branch.
-- Live provider HTTP adapters, secret configuration, quota persistence, cooldown scheduler, and end-to-end model call: not implemented.
+- Provider HTTP adapters and orchestrator chat/planner integration: implemented in the feature branch; real provider credentials and live provider calls remain unconfigured/unverified. Persistent quota state and cooldown scheduling are not implemented.
 - Ollama health probe and secure tunnel enrollment: not implemented.
 - No OAuth, API secrets, Supabase production settings, or production deployments changed.
 
