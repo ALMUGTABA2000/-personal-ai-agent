@@ -391,7 +391,6 @@ Deno.serve(async (req: Request) => {
       try {
         const response = await fetchWithTransientRetry(baseUrl + "/chat/completions", {
           method: "POST",
-          signal: AbortSignal.timeout(22000),
           headers: { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" },
           body: JSON.stringify({
             model: candidate,
@@ -403,7 +402,7 @@ Deno.serve(async (req: Request) => {
               { role: "user", content: message },
             ],
           }),
-        });
+        }, (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(22000) }));
         if (!response.ok) {
           const detail = await response.text().catch(() => "");
           throw new Error("PLANNER_HTTP_" + response.status + ": " + detail.slice(0, 220));
