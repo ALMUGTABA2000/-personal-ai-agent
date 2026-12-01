@@ -5,6 +5,7 @@ import {
   type ApprovalCreateClient,
   type ApprovalLookupClient,
 } from "./approval-service.ts";
+import { createExactActionHash } from "./action-hash.ts";
 
 function mockDb(row: Record<string, unknown> | null, error: unknown = null) {
   const calls: Array<[string, string]> = [];
@@ -113,7 +114,15 @@ Deno.test("approval creation stores the server-derived hash for the exact action
   assertEquals(inserted?.owner_id, "owner-1");
   assertEquals(inserted?.run_id, "run-1");
   assertEquals(inserted?.status, "pending");
-  assertEquals(String(inserted?.action_hash).startsWith("sha256:"), true);
+  const expectedHash = await createExactActionHash({
+    ownerId: "owner-1",
+    runId: "run-1",
+    actionType: "send_email",
+    riskLevel: "high",
+    description: "Send approved text to the specified recipient",
+    payload: { to: ["customer@example.com"], body: "Reviewed proposal" },
+  });
+  assertEquals(inserted?.action_hash, expectedHash);
 });
 
 Deno.test("approval creation rejects invalid expiry before database insert", async () => {
@@ -140,4 +149,33 @@ Deno.test("approval creation rejects invalid expiry before database insert", asy
   });
   assertEquals(result, { ok: false, reason: "approval_context_invalid" });
   assertEquals(insertCalls, 0);
+});
+
+
+Deno.test("approval creation fails closed when the database insert fails", async () => {
+  const db: ApprovalCreateClient = {
+    from() {
+      return {
+        insert() {
+          return {
+            select() {
+              return { single: async () => ({ data: null, error: new Error("insert denied") }) };
+            },
+          };
+        },
+      };
+    },
+  };
+  const now = Date.parse("2026-12-01T12:00:00.000Z");
+  const result = await createStoredActionApproval(db, {
+    ownerId: "owner-1",
+    runId: "run-1",
+    actionType: "send_email",
+    riskLevel: "high",
+    description: "Send reviewed content",
+    payload: { to: ["customer@example.com"] },
+    expiresAt: new Date(now + 60_000).toISOString(),
+    now,
+  });
+  assertEquals(result, { ok: false, reason: "approval_insert_failed" });
 });
