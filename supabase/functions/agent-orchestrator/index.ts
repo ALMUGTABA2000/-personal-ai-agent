@@ -31,20 +31,18 @@ Deno.serve(async (req: Request) => {
   try { body = await req.json(); } catch { return json({ error: "INVALID_JSON" }, 400); }
   const message = typeof body.message === "string" ? body.message.trim() : "";
   if (!message || message.length > 10000) return json({ error: "MESSAGE_REQUIRED", detail: "اكتب طلباً من 1 إلى 10000 حرف." }, 400);
-  const apiKey = Deno.env.get("LLM_API_KEY") || "";
-  let baseUrl = Deno.env.get("LLM_BASE_URL") || "";
-  while (baseUrl.endsWith("/")) baseUrl = baseUrl.slice(0, -1);
-  const model = Deno.env.get("LLM_MODEL") || "";
+  const providerConfigs = loadProviderConfigs((name) => Deno.env.get(name) || "");
+  const configuredProviders = providerConfigs.map((config) => config.provider);
   const { data: run, error: runError } = await supabase.from("agent_runs").insert({
     owner_id: ownerId, run_type: "user_request", status: "running",
     input: { message }, started_at: new Date().toISOString(),
-    metadata: { orchestrator_version: "0.9.0", mode: "limited_team", provider_api: "gemini_interactions_with_fallbacks" },
+    metadata: { orchestrator_version: "0.12.0", mode: "limited_team", provider_api: "multi_provider_runtime", configured_providers: configuredProviders },
   }).select("id").single();
   if (runError || !run) return json({ error: "RUN_CREATE_FAILED", detail: runError?.message }, 500);
   const started = Date.now();
   const { data: step, error: stepError } = await supabase.from("agent_steps").insert({
     owner_id: ownerId, run_id: run.id, step_number: 1, role: "coordinator",
-    provider: baseUrl.includes("generativelanguage.googleapis.com") ? "google-gemini-interactions" : "openai-compatible", model_id: model, status: "running",
+    provider: "multi-provider-runtime", model_id: "provider-fallback-v1", status: "running",
     instruction: "تنسيق طلب المستخدم وتقديم استجابة عملية باللغة العربية.",
   }).select("id").single();
   if (stepError || !step) {
@@ -79,8 +77,6 @@ Deno.serve(async (req: Request) => {
               supabase.from("agent_model_routes").select("role,provider,model_id,enabled,priority").eq("owner_id", ownerId).order("priority", { ascending: true }).limit(30)
             ]);
             for (const result of [projectCount, taskCount, memoryCount, recentRuns, failedRuns24h, skills, integrations, pendingApprovals, modelRoutes]) if (result.error) throw result.error;
-            const providerHost = baseUrl ? (() => { try { return new URL(baseUrl).hostname; } catch { return "عنوان غير صالح"; } })() : "غير مضبوط";
-            const providerName = !baseUrl ? "غير محدد" : baseUrl.includes("generativelanguage.googleapis.com") ? "Google Gemini" : providerHost;
             const skillRows = skills.data || [];
             const integrationRows = integrations.data || [];
             const approvalRows = pendingApprovals.data || [];
@@ -97,11 +93,8 @@ Deno.serve(async (req: Request) => {
               "• المصادقة: تم التحقق من جلسة المستخدم.",
               "• محرك الأدوات المحلي: متاح.",
               "• الطلبات المركبة: مشروع + 1 إلى 8 مهام، مع التحقق من الربط.",
-              "• مزود النموذج: " + providerName,
-              "• LLM_API_KEY: " + (apiKey ? "موجود (لم يتم اختبار الاستجابة)" : "غير مضبوط"),
-              "• LLM_BASE_URL: " + (baseUrl ? "موجود" : "غير مضبوط"),
-              "• LLM_MODEL: " + (model ? "موجود" : "غير مضبوط"),
-              "• Groq fallback: " + (Deno.env.get("GROQ_API_KEY") ? "مفتاحه موجود (غير مختبر)" : "غير مضبوط"),
+              "• مزودو النماذج المهيأون: " + (configuredProviders.length ? configuredProviders.join("، ") : "لا يوجد مزود مهيأ"),
+              "• حالة الاتصال الفعلية: لم يُجرَ اختبار حي للمزودين في فحص الحالة؛ وجود الإعداد لا يثبت الاستجابة.",
               "• مسارات النماذج المفعلة في قاعدة البيانات: " + enabledRoutes.length,
               "• المهارات: " + skillRows.length + " إجمالاً؛ " + skillRows.filter((x: any) => x.status === "active").length + " نشطة؛ " + skillRows.filter((x: any) => x.status === "draft").length + " مسودات.",
               "• التكاملات: " + integrationRows.length + " مسجلة؛ لا تُعرض أي رموز أو مراجع أسرار.",
@@ -280,7 +273,6 @@ Deno.serve(async (req: Request) => {
         };
 
         const planAndExecute = async () => {
-          const providerConfigs = loadProviderConfigs((name) => Deno.env.get(name) || "");
           if (!providerConfigs.length) return null;
           const prompt = [
             "أنت مخطط أدوات لوكيل تنفيذي. أخرج JSON فقط بالشكل:",
