@@ -2,6 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { evaluateSkillTextSafety } from "../_shared/skill-gate.ts";
 import { internalToolRegistry } from "../_shared/tool-registry.ts";
 import { scoreProspectEvidence } from "../_shared/prospect-priority.ts";
+import { matchProspectToAssets } from "../_shared/asset-fit.ts";
 
 function reply(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -485,6 +486,7 @@ Deno.serve(async (req: Request) => {
           ? result.prospects.map((prospect: Record<string, unknown>) => ({
               ...prospect,
               agent_priority: scoreProspectEvidence(prospect),
+              agent_asset_fit: matchProspectToAssets(prospect),
             }))
           : result.prospects;
         results.push("✓ " + String(result.content || "") +
