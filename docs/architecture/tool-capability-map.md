@@ -44,3 +44,16 @@ ChatGPT-connected plugins (for example GitHub, Outlook, Notion, Apollo, Canva, F
 - The planner is pure TypeScript and has no network, filesystem, or database side effects.
 - No production migration, Edge Function deployment, OAuth scope expansion, or external communication was performed.
 - Next implementation phases: wire planner into the worker, build a server-side approval verifier, add durable artifact/step records, then implement one connector at a time with least-privilege scopes and contract tests.
+
+## Existing scheduled automation inventory
+
+Read-only inspection of the connected database confirmed three active pg_cron jobs:
+- `personal-agent-command-worker` — `* * * * *` (every minute), calls the secure queue-worker RPC.
+- `daily-revenue-opportunity-scan` — `0 6 * * *`, enqueues a daily public-source research command.
+- `personal-agent-weekly-self-improvement` — `0 7 * * 0`, enqueues a weekly review limited to one low-risk text-skill proposal.
+
+The cron commands currently enqueue work for a configured owner context; they are not yet a general multi-tenant scheduler. The job metadata labels Africa/Khartoum and UTC schedule fields, so the database scheduler timezone must be confirmed before promising local wall-clock execution. The new automation catalogue mirrors these verified jobs and refuses unknown or unavailable automations; it does not create or alter schedules.
+
+## Current execution boundary
+
+The worker now passes every non-empty model plan through the deterministic workflow planner before executing the first step. The current worker plan is serial by default and is limited to eight steps. The planner provides dependency ordering, cycle/missing-dependency rejection, timeout bounds, tool availability checks, and conservative retry classification. Writes have no automatic retries unless idempotency is explicitly proven; current write tools are configured with zero automatic retries.
