@@ -1,4 +1,4 @@
-import { loadProviderConfigs, generateWithFallback } from "./model-provider-runtime.ts";
+import { loadProviderConfigs, generateWithFallback, isLikelySensitiveContent } from "./model-provider-runtime.ts";
 import { ModelAdapterError, type RuntimeModelConfig } from "./model-provider-adapters.ts";
 function assert(x:unknown,m:string){if(!x)throw new Error(m);}
 function eq(a:unknown,b:unknown){if(a!==b)throw new Error(String(a)+" !== "+String(b));}
