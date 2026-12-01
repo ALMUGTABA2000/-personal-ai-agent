@@ -1,5 +1,5 @@
 import { validateConnectorPreflight, verifyConnectorResponse, type ConnectorAdapter } from "./connector-adapter.ts";
-import { validateActionApproval, type ApprovalRecord } from "./approval-policy.ts";
+import { approvalRecordFromDatabaseRow, validateActionApproval, type ApprovalRecord } from "./approval-policy.ts";
 
 function assertEquals(actual: unknown, expected: unknown) {
   if (actual !== expected) throw new Error("assertion failed: " + String(actual) + " !== " + String(expected));
@@ -52,4 +52,21 @@ Deno.test("approval policy accepts only matching, approved, unexpired owner-boun
   assertEquals(validateActionApproval({ approval: { ...approved, status: "pending" }, expectedOwnerId: "owner-1", expectedActionHash: "sha256:exact" }).reason, "approval_not_approved");
   assertEquals(validateActionApproval({ approval: { ...approved, revokedAt: "2026-12-01T11:00:00.000Z" }, expectedOwnerId: "owner-1", expectedActionHash: "sha256:exact" }).reason, "approval_revoked");
   assertEquals(validateActionApproval({ approval: approved, expectedOwnerId: "owner-1", expectedActionHash: "sha256:exact", now: Date.parse("2026-12-03T00:00:00.000Z") }).reason, "approval_expired");
+});
+
+Deno.test("database approval row mapping uses decided_at and fails closed for legacy rows", () => {
+  const mapped = approvalRecordFromDatabaseRow({
+    id: "approval-db-1", owner_id: "owner-1", status: "approved",
+    action_hash: "sha256:exact", expires_at: "2026-12-02T10:00:00.000Z",
+    decided_at: "2026-12-01T10:00:00.000Z", payload: {},
+  });
+  assertEquals(mapped.ownerId, "owner-1");
+  assertEquals(mapped.actionHash, "sha256:exact");
+  assertEquals(mapped.approvedAt, "2026-12-01T10:00:00.000Z");
+  const legacy = approvalRecordFromDatabaseRow({
+    id: "legacy", owner_id: "owner-1", status: "approved",
+    expires_at: null, decided_at: null, payload: {},
+  });
+  assertEquals(legacy.actionHash, "");
+  assertEquals(validateActionApproval({ approval: legacy, expectedOwnerId: "owner-1", expectedActionHash: "sha256:exact" }).allowed, false);
 });
