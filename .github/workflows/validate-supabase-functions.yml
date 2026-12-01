@@ -30,6 +30,10 @@ jobs:
         run: deno test supabase/functions/_shared/connector-adapter_test.ts
       - name: Type-check connector and approval contracts
         run: deno check supabase/functions/_shared/connector-adapter.ts supabase/functions/_shared/approval-policy.ts
+      - name: Test canonical exact-action approval hashes
+        run: deno test supabase/functions/_shared/action-hash_test.ts
+      - name: Type-check exact-action hashing
+        run: deno check supabase/functions/_shared/action-hash.ts
       - name: Test owner-scoped database approval lookup
         run: deno test supabase/functions/_shared/approval-service_test.ts
       - name: Type-check database approval lookup
