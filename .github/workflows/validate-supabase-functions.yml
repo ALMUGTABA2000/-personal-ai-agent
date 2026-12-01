@@ -34,3 +34,5 @@ jobs:
         run: deno test supabase/functions/_shared/tool-registry_test.ts
       - name: Test prospect evidence scoring
         run: deno test supabase/functions/_shared/prospect-priority_test.ts
+      - name: Test static tool factory intake gate
+        run: deno test supabase/functions/_shared/tool-factory_test.ts
