@@ -2,6 +2,8 @@ import { assertEquals, assertNotEquals, assertRejects } from "https://deno.land/
 import { createExactActionHash } from "./action-hash.ts";
 
 const base = {
+  ownerId: "owner-1",
+  runId: "run-1",
   actionType: "send_email",
   riskLevel: "high" as const,
   description: "Send the reviewed customer proposal",
@@ -20,6 +22,12 @@ Deno.test("exact action hash is deterministic across object key order", async ()
   });
   assertEquals(first, reordered);
   assertEquals(first.startsWith("sha256:"), true);
+});
+
+Deno.test("digest is bound to the owner and run", async () => {
+  const original = await createExactActionHash(base);
+  assertNotEquals(original, await createExactActionHash({ ...base, ownerId: "owner-2" }));
+  assertNotEquals(original, await createExactActionHash({ ...base, runId: "run-2" }));
 });
 
 Deno.test("changing any action field changes the digest", async () => {
