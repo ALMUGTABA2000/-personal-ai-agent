@@ -10,6 +10,36 @@ export type ApprovalRecord = {
   revokedAt?: string | null;
 };
 
+export type ApprovalDatabaseRow = {
+  id: string;
+  owner_id: string;
+  status: string;
+  action_hash?: string | null;
+  expires_at?: string | null;
+  decided_at?: string | null;
+  payload?: Record<string, unknown> | null;
+};
+
+/** Converts the existing approvals table shape to the policy model. Unknown or
+ * legacy values are preserved only as fail-closed inputs (empty hash/expiry).
+ */
+export function approvalRecordFromDatabaseRow(row: ApprovalDatabaseRow): ApprovalRecord {
+  const knownStatuses: ApprovalStatus[] = ["pending", "approved", "rejected", "revoked", "expired"];
+  const status = knownStatuses.includes(row.status as ApprovalStatus)
+    ? row.status as ApprovalStatus
+    : "pending";
+  const payloadHash = typeof row.payload?.action_hash === "string" ? row.payload.action_hash : "";
+  return {
+    id: row.id,
+    ownerId: row.owner_id,
+    status,
+    actionHash: typeof row.action_hash === "string" ? row.action_hash : payloadHash,
+    expiresAt: typeof row.expires_at === "string" ? row.expires_at : "",
+    approvedAt: status === "approved" ? row.decided_at ?? null : null,
+    revokedAt: status === "revoked" ? row.decided_at ?? "revoked" : null,
+  };
+}
+
 export type ApprovalCheckInput = {
   approval: ApprovalRecord | null | undefined;
   expectedOwnerId: string;
