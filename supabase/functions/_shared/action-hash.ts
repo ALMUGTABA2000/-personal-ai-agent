@@ -40,8 +40,9 @@ function canonicalJson(value: unknown, depth = 0, budget = { nodes: 0 }): string
 }
 
 /**
- * Hashes the exact normalized action specification. Owner authorization is
- * checked separately by the approval lookup; the digest binds action details.
+ * Hashes the exact normalized action specification, including owner and run
+ * context, so the same payload cannot reuse an approval across owners or runs.
+ * The lookup still independently enforces owner scope and approved status.
  */
 export async function createExactActionHash(input: ExactActionInput): Promise<string> {
   if (!input || typeof input.ownerId !== "string" || input.ownerId.trim().length < 1 ||
