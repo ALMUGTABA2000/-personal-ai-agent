@@ -25,7 +25,7 @@ function stableJson(value: unknown): string {
     const record = value as Record<string, unknown>;
     return "{" + Object.keys(record).sort().map((key) => JSON.stringify(key) + ":" + stableJson(record[key])).join(",") + "}";
   }
-  return JSON.stringify(value);
+  return JSON.stringify(value) ?? "null";
 }
 export async function hashSandboxAction(ownerId: string, manifest: ToolDraftManifest, files: ToolDraftFile[]): Promise<string> {
   const canonicalFiles = [...files].map((file) => ({ path: file.path, content: file.content })).sort((a, b) => a.path.localeCompare(b.path));
