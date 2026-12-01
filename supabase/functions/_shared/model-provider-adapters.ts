@@ -17,7 +17,7 @@ function baseUrl(c: RuntimeModelConfig): URL {
   return u;
 }
 function urlFor(base: URL, path: string) { return new URL(base.pathname.replace(/\/+$/,"") + "/" + path.replace(/^\/+/, ""), base.origin).toString(); }
-function request(c: RuntimeModelConfig, base: URL, system: string, user: string, json: boolean) {
+function request(c: RuntimeModelConfig, base: URL, system: string, user: string, json: boolean): { url: string; headers: Record<string, string>; body: unknown } {
   const instruction = json ? system + "\nReturn valid JSON only." : system;
   if (c.provider === "gemini") return {
     url: urlFor(base, "v1beta/models/" + encodeURIComponent(c.model) + ":generateContent"),
