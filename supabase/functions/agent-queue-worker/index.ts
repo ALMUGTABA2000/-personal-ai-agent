@@ -612,7 +612,7 @@ Deno.serve(async (req: Request) => {
         .from("approvals").select("payload").eq("owner_id", runOwner.owner_id).eq("run_id", runId);
       if (existingApprovalError) throw new Error("APPROVAL_LOOKUP_FAILED");
       const existingKeys = new Set((existingApprovals || []).map((row: any) => String(row.payload?.dedupe_key || "")));
-      const rows = requestedApprovals.map((item: any, index: number) => {
+      const rows = (await Promise.all(requestedApprovals.map(async (item: any, index: number) => {
         const description = (typeof item === "string" ? item : item?.description);
         if (typeof description !== "string" || !description.trim()) return null;
         const cleanDescription = description.trim().slice(0, 1200);
@@ -622,23 +622,35 @@ Deno.serve(async (req: Request) => {
           ? item.risk_level : "high";
         const dedupeKey = "agent_external_action:" + index + ":" + cleanDescription.slice(0, 160);
         if (existingKeys.has(dedupeKey)) return null;
+        // Bind approval to the exact immutable action description and owner/run context.
+        const actionSpec = JSON.stringify({
+          owner_id: runOwner.owner_id,
+          run_id: runId,
+          action_type: actionType,
+          risk_level: riskLevel,
+          requested_action: cleanDescription,
+        });
+        const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(actionSpec));
+        const actionHash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
         return {
           owner_id: runOwner.owner_id,
           run_id: runId,
           action_type: actionType,
           risk_level: riskLevel,
           description: cleanDescription,
+          action_hash: actionHash,
           payload: {
             source: "agent_planner",
             dedupe_key: dedupeKey,
             requested_action: cleanDescription,
+            action_hash: actionHash,
             execution_state: "not_executed",
             requires_owner_approval: true
           },
           status: "pending",
           expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
         };
-      }).filter(Boolean);
+      }))).filter((row): row is Record<string, unknown> => row !== null);
       if (rows.length > 0) {
         const { data: insertedApprovals, error: insertApprovalError } = await db
           .from("approvals").insert(rows).select("id");
