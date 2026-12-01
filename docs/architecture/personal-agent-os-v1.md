@@ -38,13 +38,13 @@ The current application already has owner-scoped projects, tasks, memories, appr
 ## Phased build
 
 - **Phase A — Foundations:** versioned tool registry, default-deny authorization, test coverage, and architecture record.
-- **Phase B — Tool factory:** proposal format, source validation, isolated sandbox runner, artifact retention, and rollback metadata.
-- **Phase C — Income engine:** evidence-first global research, prospect deduplication, qualification rubric, and prioritization using existing CRM.
+- **Phase B — Tool factory:** proposal format, static intake screening (`tool-factory.ts`), isolated sandbox runner, artifact retention, and rollback metadata. Static screening is not a security certificate; sandbox execution remains unimplemented and disabled.
+- **Phase C — Income engine:** evidence-first global research, prospect deduplication, deterministic evidence-completeness triage (`prospect-priority.ts`), qualification rubric, and prioritization using existing CRM. The triage score is not a conversion probability and does not change qualification or pipeline stages.
 - **Phase D — Product studio:** reusable internal service templates and product build pipeline.
 - **Phase E — Integrations:** official OAuth/API adapters, scoped tokens, refresh/revocation, quotas, and approval-gated writes.
 - **Phase F — Hybrid runtime:** optional self-hosted model/browser/file workers with health checks and graceful cloud-only fallback.
 - **Phase G — Reliability:** evaluations, regression tests, cost telemetry, backups, incident recovery, and operational dashboards.
 
-## v1 boundary
+## Implemented in the development branch\n\n- Versioned tool registry with default-deny capability checks; current CRM read and web research paths are guarded by the registry in the queue worker.\n- Prospect evidence scoring is attached to CRM list output as advisory metadata only; no CRM row is modified by scoring.\n- Static source intake review blocks selected high-risk patterns and marks remaining drafts only as eligible for isolated review. It never executes code and is not a substitute for sandboxing or a security audit.\n- CI runs tests for skill gating, tool registry authorization, prospect scoring, and static tool intake.\n\n## v1 boundary
 
 This release adds architecture and authorization primitives only. It does not deploy code, create external accounts, send messages, make calls, publish content, collect money, or alter production Supabase schema/functions.
