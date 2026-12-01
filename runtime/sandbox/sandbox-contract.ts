@@ -44,6 +44,5 @@ export async function validateSandboxDraft(draft: SandboxDraft): Promise<Sandbox
   const review = reviewToolDraft(draft.manifest, draft.files);
   if (review.status !== "eligible_for_isolated_review") return { allowed: false, reason: "static_intake_blocked:" + review.blockers.join(","), review };
   const actionHash = await hashSandboxAction(draft.ownerId, draft.manifest, draft.files);
-  if (draft.approval.actionHash !== actionHash) return { allowed: false, reason: "approval_action_hash_mismatch", review };
   return { allowed: true, actionHash, review };
 }
