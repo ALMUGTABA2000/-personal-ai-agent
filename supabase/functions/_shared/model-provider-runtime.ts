@@ -6,10 +6,10 @@ export type ProviderAttempt = { provider: ModelProviderId; model: string; text: 
 
 /** Conservative heuristic; explicit server policy is still required to send flagged content to cloud providers. */
 export function isLikelySensitiveContent(value: string): boolean {
-  return /(?:password|passcode|one[- ]time|\\botp\\b|api[\\s_-]?key|secret|access token|private key|credit card|\\bcvv\\b|bank account|\\biban\\b|passport|national id|medical record)/i.test(value) ||
-    /(?:كلمة\\s*المرور|رمز\\s*التحقق|كود\\s*التحقق|مفتاح\\s*(?:سري|api)|رقم\\s*(?:البطاقة|الحساب|الهوية)|جواز\\s*السفر|بيانات\\s*صحية|كشف\\s*طبي)/u.test(value) ||
-    /\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b/i.test(value) ||
-    /(?:\\+?\\d[\\d\\s()-]{8,}\\d)/.test(value);
+  return /(?:password|passcode|one[- ]time|\botp\b|api[\s_-]?key|secret|access token|private key|credit card|\bcvv\b|bank account|\biban\b|passport|national id|medical record)/i.test(value) ||
+    /(?:كلمة\s*المرور|رمز\s*التحقق|كود\s*التحقق|مفتاح\s*(?:سري|api)|رقم\s*(?:البطاقة|الحساب|الهوية)|جواز\s*السفر|بيانات\s*صحية|كشف\s*طبي)/u.test(value) ||
+    /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i.test(value) ||
+    /(?:\+?\d[\d\s()-]{8,}\d)/.test(value);
 }
 
 function hostOf(value: string): string {
