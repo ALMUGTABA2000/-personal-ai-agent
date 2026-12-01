@@ -38,3 +38,8 @@ def test_non_public_ip_is_rejected(monkeypatch):
     with pytest.raises(ValueError):
         fetch_company_website("https://10.0.0.8/private")
     get_settings.cache_clear()
+
+def test_daily_report_contains_no_send_claims():
+    from scheduler import format_report
+    report = format_report({"opportunities": [], "errors": [], "queries": []})
+    assert "No customer messages or payments were sent" in report
