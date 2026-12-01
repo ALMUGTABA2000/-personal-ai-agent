@@ -3,6 +3,7 @@ import { evaluateSkillTextSafety } from "../_shared/skill-gate.ts";
 import { internalToolRegistry } from "../_shared/tool-registry.ts";
 import { scoreProspectEvidence } from "../_shared/prospect-priority.ts";
 import { matchProspectToAssets } from "../_shared/asset-fit.ts";
+import { fetchWithTransientRetry } from "../_shared/retry-policy.ts";
 
 function reply(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -388,7 +389,7 @@ Deno.serve(async (req: Request) => {
 
     for (const candidate of candidates) {
       try {
-        const response = await fetch(baseUrl + "/chat/completions", {
+        const response = await fetchWithTransientRetry(baseUrl + "/chat/completions", {
           method: "POST",
           signal: AbortSignal.timeout(22000),
           headers: { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" },
