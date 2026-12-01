@@ -9,7 +9,7 @@ This package adds an approval-bound execution contract and a Docker runtime adap
 - Only isolated-sandbox drafts with code execution explicitly declared can be run.
 - Network reads, external writes, and financial effects are rejected.
 - Docker containers use no network, a read-only root filesystem, a read-only source mount, a non-root UID, dropped Linux capabilities, no-new-privileges, CPU/memory/PID limits, and bounded writable tmpfs.
-- No environment variables, credentials, service-role keys, database URLs, Docker socket, or production mounts are passed into the container.
+- No credentials, service-role keys, database URLs, provider tokens, Docker socket, or production mounts are passed into the container. Only fixed HOME and DENO_DIR values are set inside the container.
 - Deno denies network, environment, subprocess, and FFI permissions; writes are limited to /tmp.
 - The image must be preloaded on the host and pinned by immutable SHA-256 digest. The runner never pulls images.
 - Container cleanup is attempted after each run. Operators must alert on cleanup failures and periodically reconcile orphaned containers.
