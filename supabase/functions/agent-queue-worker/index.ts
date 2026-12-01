@@ -4,6 +4,7 @@ import { internalToolRegistry } from "../_shared/tool-registry.ts";
 import { scoreProspectEvidence } from "../_shared/prospect-priority.ts";
 import { matchProspectToAssets } from "../_shared/asset-fit.ts";
 import { fetchWithTransientRetry } from "../_shared/retry-policy.ts";
+import { planWorkflow } from "../_shared/workflow-planner.ts";
 
 function reply(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -428,6 +429,33 @@ Deno.serve(async (req: Request) => {
       .map((s: any) => ({ tool: String(s?.tool || ""), argsType: typeof s?.args, argsArray: Array.isArray(s?.args), hasArgs: !!s?.args }));
     if (invalidSteps.length) throw new Error("UNSAFE_OR_INVALID_PLAN:" + JSON.stringify(invalidSteps).slice(0, 500));
 
+    // Validate the entire plan deterministically before executing its first action.
+    // Current planner output is serial by default; explicit depends_on fields may
+    // reorder steps only when the dependency graph is valid and acyclic.
+    let orderedPlanSteps = plan.steps as Array<any>;
+    if (orderedPlanSteps.length > 0) {
+      const ids = orderedPlanSteps.map((item, index) =>
+        typeof item.id === "string" && /^[a-z][a-z0-9_-]{0,47}$/.test(item.id) ? item.id : "step-" + index
+      );
+      const workflowPlan = planWorkflow(orderedPlanSteps.map((item, index) => ({
+        id: ids[index],
+        tool: item.tool,
+        args: item.args,
+        dependsOn: Array.isArray(item.depends_on) ? item.depends_on : index > 0 ? [ids[index - 1]] : [],
+      })));
+      if (workflowPlan.status !== "ready") {
+        throw new Error("WORKFLOW_PLAN_REJECTED:" + JSON.stringify({
+          status: workflowPlan.status,
+          errors: workflowPlan.errors,
+          approvalRequired: workflowPlan.approvalRequired,
+          blocked: workflowPlan.steps.filter((step) => step.status !== "ready"),
+        }).slice(0, 1200));
+      }
+      const byStepId = new Map(ids.map((id, index) => [id, orderedPlanSteps[index]]));
+      orderedPlanSteps = workflowPlan.executionOrder.map((id) => byStepId.get(id)).filter(Boolean);
+      if (orderedPlanSteps.length !== plan.steps.length) throw new Error("WORKFLOW_PLAN_INCOMPLETE");
+    }
+
     const results: string[] = [];
     const researchEvidence: Record<string, unknown>[] = [];
     const activeSkillSlugs = new Set(activeSkills.map((skill: any) => String(skill.slug || "")));
@@ -444,7 +472,7 @@ Deno.serve(async (req: Request) => {
       });
       if (recorded?.recorded) results.push("سُجل استخدام المهارة " + slug + " كتقييم ذاتي غير مستقل.");
     }
-    for (const item of plan.steps) {
+    for (const item of orderedPlanSteps) {
       if (item.tool === "propose_skill") {
         const raw = item.args as Record<string, any>;
         const categories = new Set(["planning","research","writing","learning","business","data_analysis","software_quality","defensive_security","personal_productivity","communication"]);
