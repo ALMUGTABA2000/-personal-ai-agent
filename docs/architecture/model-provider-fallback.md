@@ -30,3 +30,7 @@ Provider free tiers have changing request, token, model, and daily limits; they 
 - Live provider HTTP adapters, secret configuration, quota persistence, cooldown scheduler, and end-to-end model call: not implemented.
 - Ollama health probe and secure tunnel enrollment: not implemented.
 - No OAuth, API secrets, Supabase production settings, or production deployments changed.
+
+## Adapter implementation status
+A server-side, non-streaming adapter layer now exists for Gemini, Groq, OpenRouter, and Ollama. It uses provider-specific request/response formats, requires an explicit host allowlist, requires HTTPS for cloud endpoints, limits request duration and response size, returns sanitized typed errors, and never logs or reads credentials itself. Credentials must be supplied by a server-only caller.
+The adapter layer is not yet wired into the orchestrator's streaming response path or the plan-and-execute planner. The existing orchestrator still uses its legacy environment-variable route and fallback behavior. Do not mark multi-provider routing as active until orchestration integration and end-to-end tests are complete.
