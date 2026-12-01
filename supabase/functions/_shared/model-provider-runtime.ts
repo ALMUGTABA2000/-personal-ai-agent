@@ -42,6 +42,7 @@ export function loadProviderConfigs(env: ProviderEnvironment): RuntimeModelConfi
 export async function generateWithFallback(
   configs: readonly RuntimeModelConfig[],
   input: { system: string; user: string; json?: boolean; sensitiveData?: boolean; allowCloudForSensitiveData?: boolean },
+  fetcher: typeof fetch = fetch,
 ): Promise<ProviderAttempt> {
   const states: ModelProviderState[] = configs.map(c => ({
     id: c.provider, enabled: true, credentialAvailable: c.provider === "ollama" || !!c.apiKey,
@@ -59,7 +60,7 @@ export async function generateWithFallback(
     const config = byId.get(provider);
     if (!config) continue;
     try {
-      const result = await generateWithProvider(config, input);
+      const result = await generateWithProvider(config, input, fetcher);
       return { ...result, provider };
     } catch (error) {
       if (!(error instanceof ModelAdapterError)) throw new ModelAdapterError("MODEL_ADAPTER_FAILURE", "network");
