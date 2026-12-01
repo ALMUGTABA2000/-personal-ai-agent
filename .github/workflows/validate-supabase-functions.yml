@@ -36,3 +36,5 @@ jobs:
         run: deno test supabase/functions/_shared/prospect-priority_test.ts
       - name: Test static tool factory intake gate
         run: deno test supabase/functions/_shared/tool-factory_test.ts
+      - name: Test hybrid runtime routing policy
+        run: deno test supabase/functions/_shared/runtime-policy_test.ts
