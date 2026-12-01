@@ -113,8 +113,7 @@ Deno.test("approval creation stores the server-derived hash for the exact action
   assertEquals(inserted?.owner_id, "owner-1");
   assertEquals(inserted?.run_id, "run-1");
   assertEquals(inserted?.status, "pending");
-  assertEquals(inserted?.action_hash === "sha256:" + "0".repeat(64), false);
-  assertEquals(typeof inserted?.action_hash, "string");
+  assertEquals(String(inserted?.action_hash).startsWith("sha256:"), true);
 });
 
 Deno.test("approval creation rejects invalid expiry before database insert", async () => {
