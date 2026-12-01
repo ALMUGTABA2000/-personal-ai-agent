@@ -23,7 +23,7 @@ The adapter is not a substitute for a hardened VM boundary. Use a disposable VM 
 ## Current limitations
 
 - No Docker host is enrolled or configured in this project.
-- The adapter has not been exercised against a live Docker daemon in CI.
+- The adapter has not been exercised against a live Docker daemon in CI. It rejects bundles without discoverable Deno test files and refuses to report success unless runtime output confirms at least one executed test.
 - Logs are returned to the caller but are not stored in a durable artifact store.
 - There is no automatic tool activation, deployment, production database access, or self-approval.
 - The sandbox runner is not wired into the Supabase queue worker. The tool registry must keep sandbox execution planned/disabled until host enrollment, independent runtime verification, artifact retention, and an owner-controlled release gate are implemented.
