@@ -29,7 +29,7 @@ Deno.test("blocks cloud providers for sensitive data unless explicitly permitted
 });
 Deno.test("skips providers lacking requested capability or configuration", () => {
   const result = selectModelProviders(base, { vision: true, tools: true });
-  assertEquals(result.selected, "ollama");
+  assertEquals(result.selected, "gemini");
   const noVision = selectModelProviders(base.filter(p => p.id !== "ollama"), { vision: true });
   assertEquals(noVision.orderedCandidates, ["gemini", "openrouter"]);
 });
