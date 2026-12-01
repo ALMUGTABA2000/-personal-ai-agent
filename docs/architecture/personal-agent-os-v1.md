@@ -39,7 +39,7 @@ The current application already has owner-scoped projects, tasks, memories, appr
 
 - **Phase A — Foundations:** versioned tool registry, default-deny authorization, test coverage, and architecture record.
 - **Phase B — Tool factory:** proposal format, static intake screening (`tool-factory.ts`), approval-bound sandbox contract and Docker runtime adapter (`runtime/sandbox/`), artifact retention, and rollback metadata. The Docker adapter is not yet enrolled on a host or wired to the queue worker; execution remains unavailable and disabled until a dedicated host, live runtime tests, artifact retention, and owner-controlled release gate exist.
-- **Phase C — Income engine:** evidence-first global research, prospect deduplication, deterministic evidence-completeness triage (`prospect-priority.ts`), qualification rubric, and prioritization using existing CRM. The triage score is not a conversion probability and does not change qualification or pipeline stages.
+- **Phase C — Income engine:** evidence-first global research, prospect deduplication, deterministic evidence-completeness triage (`prospect-priority.ts`), and advisory matching against the owner's existing KTUS car-rental, KTUS business-management, and Bizak service assets (`asset-fit.ts`). Asset fit is not evidence of a buyer, budget, purchase intent, or revenue and does not change qualification or pipeline stages.
 - **Phase D — Product studio:** reusable internal service templates and product build pipeline.
 - **Phase E — Integrations:** official OAuth/API adapters, scoped tokens, refresh/revocation, quotas, and approval-gated writes.
 - **Phase F — Hybrid runtime:** optional self-hosted model/browser/file workers with health checks and graceful cloud-only fallback. A pure routing policy (`runtime-policy.ts`) now prefers capable local execution, prevents sensitive-data fallback to an untrusted cloud, and enforces explicit cloud budget limits. Actual device enrollment, local worker transport, and model execution are not yet implemented.
@@ -55,7 +55,7 @@ The development branch now contains an approval-bound SHA-256 execution contract
 - Prospect evidence scoring is attached to CRM list output as advisory metadata only; no CRM row is modified by scoring.
 - Static source intake review blocks selected high-risk patterns and marks remaining drafts only as eligible for isolated review. It never executes code and is not a substitute for sandboxing or a security audit.
 - Hybrid runtime routing policy prefers eligible local execution and blocks unbudgeted cloud fallback; this is a pure policy module, not yet a connected local worker.
-- CI runs tests for skill gating, tool registry authorization, prospect scoring, static tool intake, and hybrid runtime routing.
+- CI runs tests for skill gating, tool registry authorization, prospect evidence scoring, existing-asset fit matching, static tool intake, hybrid runtime routing, and approval-bound sandbox orchestration.
 
 ## v1 boundary
 
