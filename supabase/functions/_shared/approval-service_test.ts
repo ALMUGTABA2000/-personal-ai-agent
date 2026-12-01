@@ -1,5 +1,10 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { validateStoredActionApproval, type ApprovalLookupClient } from "./approval-service.ts";
+import {
+  createStoredActionApproval,
+  validateStoredActionApproval,
+  type ApprovalCreateClient,
+  type ApprovalLookupClient,
+} from "./approval-service.ts";
 
 function mockDb(row: Record<string, unknown> | null, error: unknown = null) {
   const calls: Array<[string, string]> = [];
@@ -71,4 +76,69 @@ Deno.test("empty approval context is rejected before database access", async () 
     approvalId: "", expectedOwnerId: "owner-1", expectedActionHash: "hash-1",
   }), { allowed: false, reason: "approval_context_invalid" });
   assertEquals(calls.length, 0);
+});
+
+
+Deno.test("approval creation stores the server-derived hash for the exact action", async () => {
+  let inserted: Record<string, unknown> | null = null;
+  const db: ApprovalCreateClient = {
+    from(table: string) {
+      assertEquals(table, "approvals");
+      return {
+        insert(values: Record<string, unknown>) {
+          inserted = values;
+          return {
+            select(columns: string) {
+              assertEquals(columns, "id");
+              return { single: async () => ({ data: { id: "approval-created-1" }, error: null }) };
+            },
+          };
+        },
+      };
+    },
+  };
+  const now = Date.parse("2026-12-01T12:00:00.000Z");
+  const result = await createStoredActionApproval(db, {
+    ownerId: "owner-1",
+    runId: "run-1",
+    actionType: "send_email",
+    riskLevel: "high",
+    description: "Send approved text to the specified recipient",
+    payload: { to: ["customer@example.com"], body: "Reviewed proposal" },
+    expiresAt: new Date(now + 60_000).toISOString(),
+    now,
+  });
+  assertEquals(result.ok, true);
+  assertEquals(result.ok ? result.approvalId : "", "approval-created-1");
+  assertEquals(inserted?.owner_id, "owner-1");
+  assertEquals(inserted?.run_id, "run-1");
+  assertEquals(inserted?.status, "pending");
+  assertEquals(inserted?.action_hash === "sha256:" + "0".repeat(64), false);
+  assertEquals(typeof inserted?.action_hash, "string");
+});
+
+Deno.test("approval creation rejects invalid expiry before database insert", async () => {
+  let insertCalls = 0;
+  const db: ApprovalCreateClient = {
+    from() {
+      return {
+        insert() {
+          insertCalls += 1;
+          return { select: () => ({ single: async () => ({ data: { id: "should-not-exist" }, error: null }) }) };
+        },
+      };
+    },
+  };
+  const result = await createStoredActionApproval(db, {
+    ownerId: "owner-1",
+    runId: "run-1",
+    actionType: "send_email",
+    riskLevel: "high",
+    description: "Send reviewed content",
+    payload: { to: ["customer@example.com"] },
+    expiresAt: "2020-01-01T00:00:00.000Z",
+    now: Date.parse("2026-12-01T12:00:00.000Z"),
+  });
+  assertEquals(result, { ok: false, reason: "approval_context_invalid" });
+  assertEquals(insertCalls, 0);
 });
