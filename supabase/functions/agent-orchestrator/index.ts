@@ -1,5 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { loadProviderConfigs, generateWithFallback } from "../_shared/model-provider-runtime.ts";
+import { loadProviderConfigs, generateWithFallback, isLikelySensitiveContent } from "../_shared/model-provider-runtime.ts";
 const allowedOrigin = "https://almugtaba2000.github.io";
 const corsHeaders = {
   "Access-Control-Allow-Origin": allowedOrigin,
@@ -293,7 +293,7 @@ Deno.serve(async (req: Request) => {
             "لا تكتب markdown أو نصاً خارج JSON."
           ].join("\n");
           try {
-            const generatedPlan = await generateWithFallback(providerConfigs, { system: prompt, user: message, json: true });
+            const generatedPlan = await generateWithFallback(providerConfigs, { system: prompt, user: message, json: true, sensitiveData: isLikelySensitiveContent(message), allowCloudForSensitiveData: Deno.env.get("ALLOW_CLOUD_FOR_SENSITIVE_DATA") === "true" });
             const parsedPlan: any = JSON.parse(generatedPlan.text);
             const plannerModel = generatedPlan.model;
             const plannerProvider = generatedPlan.provider;
@@ -536,6 +536,8 @@ Deno.serve(async (req: Request) => {
             const generated = await generateWithFallback(chatProviders, {
               system: "أنت المدير المنسق في وكيل تنفيذي شخصي. أجب بالعربية بوضوح واختصار مفيد. ابدأ بالجواب المباشر ثم أضف الخطوات اللازمة. ميّز بين ما أنجزته فعلاً وما تقترحه فقط. لا تدّع تنفيذ أي إجراء خارجي أو الوصول إلى حسابات غير متصلة. لا تنفذ معاملات مالية أو مراسلات أو حذفاً أو تغييرات خارجية؛ اطلب موافقة صريحة قبلها.",
               user: message,
+              sensitiveData: isLikelySensitiveContent(message),
+              allowCloudForSensitiveData: Deno.env.get("ALLOW_CLOUD_FOR_SENSITIVE_DATA") === "true",
             });
             answer = generated.text;
             await supabase.from("agent_steps").update({ provider: generated.provider, model_id: generated.model }).eq("id", step.id);
