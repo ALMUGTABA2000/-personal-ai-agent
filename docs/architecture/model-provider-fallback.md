@@ -34,3 +34,14 @@ Provider free tiers have changing request, token, model, and daily limits; they 
 ## Adapter implementation status
 A server-side, non-streaming adapter layer now exists for Gemini, Groq, OpenRouter, and Ollama. It uses provider-specific request/response formats, requires an explicit host allowlist, requires HTTPS for cloud endpoints, limits request duration and response size, returns sanitized typed errors, and never logs or reads credentials itself. Credentials must be supplied by a server-only caller.
 The adapter layer is not yet wired into the orchestrator's streaming response path or the plan-and-execute planner. The existing orchestrator still uses its legacy environment-variable route and fallback behavior. Do not mark multi-provider routing as active until orchestration integration and end-to-end tests are complete.
+
+## Runtime wiring
+The orchestrator's structured plan-and-execute planner now loads provider configuration from server-side environment variables and calls the bounded fallback runtime. Supported variables:
+- Gemini: `GEMINI_API_KEY`, optional `GEMINI_MODEL` (defaults to `gemini-2.5-flash`).
+- Groq: `GROQ_API_KEY`, optional `GROQ_MODEL` (defaults to `openai/gpt-oss-120b`).
+- OpenRouter: `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`.
+- Ollama: `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, optional `OLLAMA_API_KEY`; non-loopback hosts additionally require `OLLAMA_ALLOWED_HOSTS` and authentication.
+- Legacy `LLM_API_KEY`, `LLM_BASE_URL`, and `LLM_MODEL` are recognized only when the endpoint host is one of the supported cloud providers.
+
+The fallback runtime attempts configured providers in the router's order and advances only after network/timeout or explicitly transient HTTP failures. It does not retry 401/403/402, malformed output, or other permanent errors. Sensitive requests are blocked from cloud providers by default. The planner is now wired to this runtime; the ordinary streaming chat response path still uses the legacy single-provider implementation and is not yet multi-provider.
+Ollama running on the user's phone or computer is not reachable from Supabase merely by setting a localhost URL. Remote Ollama requires an authenticated HTTPS private tunnel and an exact host allowlist; no tunnel has been enrolled.
