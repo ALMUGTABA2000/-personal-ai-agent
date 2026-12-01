@@ -22,6 +22,10 @@ jobs:
         run: deno test runtime/sandbox/docker-runtime_test.ts
       - name: Test bounded provider retry policy
         run: deno test supabase/functions/_shared/retry-policy_test.ts
+      - name: Test agent tool catalogue and workflow planner
+        run: deno test supabase/functions/_shared/workflow-planner_test.ts
+      - name: Type-check tool catalogue and workflow planner
+        run: deno check supabase/functions/_shared/agent-tool-catalog.ts supabase/functions/_shared/workflow-planner.ts
       - name: Type-check isolated sandbox modules
         run: deno check runtime/sandbox/sandbox-contract.ts runtime/sandbox/sandbox-runner.ts runtime/sandbox/docker-runtime.ts
       - name: Test approval-bound sandbox runner
