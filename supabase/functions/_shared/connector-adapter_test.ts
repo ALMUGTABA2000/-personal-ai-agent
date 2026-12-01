@@ -30,6 +30,8 @@ Deno.test("external writes require exact action approval and never infer idempot
   if (!missing.allowed) assertEquals(missing.reason, "exact_action_approval_required");
   const keyOnNonIdempotent = validateConnectorPreflight(adapter, { ...baseContext, operationId: "message.send", grantedScopes: ["mail.send"], approvedActionHash: "sha256:abc" });
   assertEquals(keyOnNonIdempotent.allowed, false);
+  const approved = validateConnectorPreflight(adapter, { ...baseContext, operationId: "message.send", grantedScopes: ["mail.send"], idempotencyKey: undefined, approvedActionHash: "sha256:abc", approvalValidated: true });
+  assertEquals(approved.allowed, true);
 });
 Deno.test("response verification rejects owner mismatch and unknown provider outcomes", () => {
   const response = { ownerId: "owner-1", integrationId: "integration-1", operationId: "message.read", requestId: "request-1", idempotencyKey: "key-1", outcome: "succeeded" as const, verified: true, output: { count: 1 } };
