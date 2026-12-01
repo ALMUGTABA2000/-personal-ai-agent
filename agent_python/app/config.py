@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     resend_api_key: str = ""
     whatsapp_access_token: str = ""
     whatsapp_phone_number_id: str = ""
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
+    daily_company_search_queries: str = "Oman companies hiring operations manager;Oman retail company inventory management;Oman car rental company fleet management"
+    daily_max_companies: int = 5
     payment_link_default: str = ""
     payment_link_allowed_hosts: str = "buy.stripe.com,checkout.lemonsqueezy.com"
     ktus_company_name: str = "KTUS Business Management Technology"
