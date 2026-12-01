@@ -2,6 +2,7 @@ import { loadProviderConfigs, generateWithFallback } from "./model-provider-runt
 import { ModelAdapterError, type RuntimeModelConfig } from "./model-provider-adapters.ts";
 function assert(x:unknown,m:string){if(!x)throw new Error(m);}
 function eq(a:unknown,b:unknown){if(a!==b)throw new Error(String(a)+" !== "+String(b));}
+function asAdapter(e:unknown):ModelAdapterError{if(e instanceof ModelAdapterError)return e;throw new Error("Expected ModelAdapterError");}
 const configs:RuntimeModelConfig[]=[
  {provider:"gemini",endpoint:"https://generativelanguage.googleapis.com",model:"g",apiKey:"x",allowedHosts:["generativelanguage.googleapis.com"]},
  {provider:"groq",endpoint:"https://api.groq.com/openai/v1",model:"q",apiKey:"y",allowedHosts:["api.groq.com"]},
@@ -29,11 +30,11 @@ Deno.test("does not fall back after credential or billing failures",async()=>{
 Deno.test("blocks cloud providers for sensitive inputs by default",async()=>{
  let calls=0;
  try{await generateWithFallback(configs,{system:"s",user:"private",sensitiveData:true},async()=>{calls++;return new Response("{}");});}
- catch(e){assert(e instanceof ModelAdapterError&&e.kind==="configuration","wrong sensitive-data policy");}
+ catch(e){eq(asAdapter(e).kind,"configuration");}
  eq(calls,0);
 });
 Deno.test("requires authentication for remote Ollama endpoints",async()=>{
  const remote:RuntimeModelConfig={provider:"ollama",endpoint:"https://ollama.example",model:"local",allowedHosts:["ollama.example"]};
  try{await generateWithFallback([remote],{system:"s",user:"u"},async()=>new Response("{}"));throw new Error("expected rejection");}
- catch(e){assert(e instanceof ModelAdapterError&&e.kind==="configuration","wrong remote Ollama auth result");}
+ catch(e){eq(asAdapter(e).kind,"configuration");}
 });
