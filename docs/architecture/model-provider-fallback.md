@@ -41,9 +41,9 @@ Ollama on localhost inside Supabase Edge Functions refers to the Edge runtime it
 
 ## Validation and deployment status
 - Provider selection, adapters, fallback runtime, and mocked tests are included in the feature branch.
-- The orchestrator planner and chat response path use the multi-provider runtime in the feature branch.
+- The orchestrator planner/chat response path and the background queue worker (including its research-synthesis pass) use the same multi-provider runtime in the feature branch.
 - CI validates the Deno modules and orchestrator type safety.
-- No provider credentials are configured or live provider requests verified.
+- Background jobs also route sensitive message/skill/research evidence through the local-only-by-default heuristic. No provider credentials are configured or live provider requests verified.
 - Persistent quota/cooldown state, provider health probes, Ollama tunnel enrollment, and token-level streaming are not implemented.
 - Approval creation in the feature branch uses a server-side service-role client after session verification and stores a canonical SHA-256 digest bound to action payload, owner ID, and run ID; the migration adding the digest column remains unapplied in production.
 - No production migration, secret change, Edge Function deployment, or external action has been performed.
