@@ -18,6 +18,8 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
+      - name: Test Docker sandbox rejects empty test suites
+        run: deno test runtime/sandbox/docker-runtime_test.ts
       - name: Type-check isolated sandbox modules
         run: deno check runtime/sandbox/sandbox-contract.ts runtime/sandbox/sandbox-runner.ts runtime/sandbox/docker-runtime.ts
       - name: Test approval-bound sandbox runner
