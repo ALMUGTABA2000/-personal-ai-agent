@@ -28,12 +28,13 @@ export function approvalRecordFromDatabaseRow(row: ApprovalDatabaseRow): Approva
   const status = knownStatuses.includes(row.status as ApprovalStatus)
     ? row.status as ApprovalStatus
     : "pending";
-  const payloadHash = typeof row.payload?.action_hash === "string" ? row.payload.action_hash : "";
   return {
     id: row.id,
     ownerId: row.owner_id,
     status,
-    actionHash: typeof row.action_hash === "string" ? row.action_hash : payloadHash,
+    // Only the dedicated server-written column is authoritative. Never trust
+    // a mutable JSON payload as an alternate authorization source.
+    actionHash: typeof row.action_hash === "string" ? row.action_hash : "",
     expiresAt: typeof row.expires_at === "string" ? row.expires_at : "",
     approvedAt: status === "approved" ? row.decided_at ?? null : null,
     revokedAt: status === "revoked" ? row.decided_at ?? "revoked" : null,
