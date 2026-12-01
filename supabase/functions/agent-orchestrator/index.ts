@@ -568,7 +568,7 @@ Deno.serve(async (req: Request) => {
           if (runUpdateError) throw runUpdateError;
           await supabase.from("activity_logs").insert({
             owner_id: ownerId, actor: "agent", action: "agent_run_succeeded",
-            entity_type: "agent_run", entity_id: run.id, details: { model, duration_ms: elapsed },
+            entity_type: "agent_run", entity_id: run.id, details: { configured_providers: configuredProviders, duration_ms: elapsed },
           });
           if (toolExecutionFailed) send({ type: "error", detail: answer.trim(), run_id: run.id, duration_ms: elapsed });
           else send({ type: "done", run_id: run.id, duration_ms: elapsed });
