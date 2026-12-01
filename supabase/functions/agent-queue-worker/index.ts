@@ -1,5 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { evaluateSkillTextSafety } from "../_shared/skill-gate.ts";
+import { internalToolRegistry } from "../_shared/tool-registry.ts";
+import { scoreProspectEvidence } from "../_shared/prospect-priority.ts";
 
 function reply(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -327,6 +329,19 @@ Deno.serve(async (req: Request) => {
 
   const runId = String(claimed.run_id || "");
   const message = String(claimed.message || "").trim();
+  const { data: ownerContext, error: ownerContextError } = await db
+    .from("agent_runs").select("owner_id").eq("id", runId).maybeSingle();
+  if (ownerContextError || !ownerContext?.owner_id) {
+    console.error("worker owner context unavailable", ownerContextError?.message || "missing owner");
+    return reply({ error: "OWNER_CONTEXT_UNAVAILABLE" }, 500);
+  }
+  const authorizeRegisteredTool = (toolId: string, capability: string) => {
+    const decision = internalToolRegistry.authorize(toolId, {
+      ownerId: String(ownerContext.owner_id),
+      grantedCapabilities: [capability],
+    });
+    if (!decision.allowed) throw new Error("TOOL_POLICY_DENIED:" + decision.reason);
+  };
   const apiKey = Deno.env.get("LLM_API_KEY") || "";
   let baseUrl = Deno.env.get("LLM_BASE_URL") || "";
   while (baseUrl.endsWith("/")) baseUrl = baseUrl.slice(0, -1);
@@ -463,11 +478,19 @@ Deno.serve(async (req: Request) => {
         const result = await skillRpc("list_active");
         results.push("المهارات النشطة: " + JSON.stringify(result?.skills || []));
       } else if (["list_prospects", "create_prospect", "update_prospect"].includes(item.tool)) {
+        if (item.tool === "list_prospects") authorizeRegisteredTool("agent.crm.read", "crm:read");
         const result = await prospectRpc(item.tool, item.args as Record<string, unknown>);
         if (!result?.ok) throw new Error("PROSPECT_TOOL_EXECUTION_FAILED: " + item.tool);
+        const scoredProspects = item.tool === "list_prospects" && Array.isArray(result.prospects)
+          ? result.prospects.map((prospect: Record<string, unknown>) => ({
+              ...prospect,
+              agent_priority: scoreProspectEvidence(prospect),
+            }))
+          : result.prospects;
         results.push("✓ " + String(result.content || "") +
-          (item.tool === "list_prospects" ? "\\n" + JSON.stringify(result.prospects || []) : ""));
+          (item.tool === "list_prospects" ? "\\n" + JSON.stringify(scoredProspects || []) : ""));
       } else if (item.tool === "web_research") {
+        authorizeRegisteredTool("agent.web.research", "network:read");
         if (researchEvidence.length >= 3) throw new Error("WEB_RESEARCH_CALL_LIMIT_REACHED");
         const research = await webResearch(item.args?.query, item.args?.max_results, item.args?.open_results);
         researchEvidence.push(research);
@@ -481,6 +504,7 @@ Deno.serve(async (req: Request) => {
         if (!result?.ok) throw new Error("TOOL_EXECUTION_FAILED: " + item.tool);
         results.push("✓ تم تنفيذ البحث وحفظ نتائجه وروابط مصادره في سجل الخطوات.");
       } else if (item.tool === "web_open") {
+        authorizeRegisteredTool("agent.web.research", "network:read");
         if (researchEvidence.length >= 3) throw new Error("WEB_RESEARCH_CALL_LIMIT_REACHED");
         const opened = await openTrustedResearchUrl(item.args?.url);
         researchEvidence.push({ type: "official_page_open", ...opened });
