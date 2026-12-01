@@ -24,7 +24,7 @@ Deno.test("plans valid sequential workflow in stable dependency order", () => {
   ]);
   assertEquals(plan.status, "ready");
   assertEquals(plan.executionOrder.join(","), "first,second");
-  assertEquals(plan.steps[1].retryLimit, 1);
+  assertEquals(plan.steps[1].retryLimit, 0);
 });
 
 Deno.test("retries safe reads but never blindly retries non-idempotent writes", () => {
