@@ -1,6 +1,6 @@
-function assertEquals(actual: unknown, expected: unknown) { if (actual !== expected) throw new Error("assertion failed: " + String(actual) + " !== " + String(expected)); }
 import { hashSandboxAction, type SandboxApprovalProof, type SandboxApprovalReference, type SandboxApprovalVerifier, type SandboxDraft, type SandboxExecutionRequest, type SandboxExecutionResult } from "./sandbox-contract.ts";
 import { executeToolDraft, type SandboxRuntime } from "./sandbox-runner.ts";
+function assertEquals(actual: unknown, expected: unknown) { if (actual !== expected) throw new Error("assertion failed: " + String(actual) + " !== " + String(expected)); }
 const manifest = {
   id: "demo.safe-tool", version: "1.0.0",
   description: "A harmless example tool used to validate sandbox controls.",
