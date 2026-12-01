@@ -36,7 +36,11 @@ jobs:
         run: deno check supabase/functions/_shared/approval-service.ts
       - name: Test multi-provider model routing and fallback policy
         run: deno test supabase/functions/_shared/model-provider-router_test.ts
-      - name: Test server-side model provider adapters\n        run: deno test supabase/functions/_shared/model-provider-adapters_test.ts\n      - name: Type-check model provider router and adapters\n        run: deno check supabase/functions/_shared/model-provider-router.ts supabase/functions/_shared/model-provider-adapters.ts\n      - name: Type-check multi-provider model routing
+      - name: Test server-side model provider adapters
+        run: deno test supabase/functions/_shared/model-provider-adapters_test.ts
+      - name: Type-check model provider router and adapters
+        run: deno check supabase/functions/_shared/model-provider-router.ts supabase/functions/_shared/model-provider-adapters.ts
+      - name: Type-check multi-provider model routing
         run: deno check supabase/functions/_shared/model-provider-router.ts
       - name: Test audited automation catalogue
         run: deno test supabase/functions/_shared/agent-automation-catalog_test.ts
