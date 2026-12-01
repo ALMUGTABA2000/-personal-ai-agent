@@ -29,3 +29,12 @@ def test_payment_link_not_invented(monkeypatch):
     with pytest.raises(RuntimeError):
         get_configured_payment_link()
     get_settings.cache_clear()
+
+def test_non_public_ip_is_rejected(monkeypatch):
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test")
+    from app.config import get_settings
+    get_settings.cache_clear()
+    from app.tools.company_research import fetch_company_website
+    with pytest.raises(ValueError):
+        fetch_company_website("https://10.0.0.8/private")
+    get_settings.cache_clear()
