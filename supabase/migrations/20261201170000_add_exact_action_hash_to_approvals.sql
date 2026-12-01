@@ -9,3 +9,9 @@ create index if not exists approvals_owner_action_hash_idx
 
 comment on column public.approvals.action_hash is
   'SHA-256 digest of the immutable action specification; legacy NULL rows are not executable.';
+
+-- Approval requests and their action hashes are server-authored. Authenticated
+-- owners may only decide an existing request; they cannot insert a forged row
+-- or rewrite the immutable action digest after it has been reviewed.
+revoke insert, update on public.approvals from anon, authenticated;
+grant update (status, decided_at, decision_note) on public.approvals to authenticated;
