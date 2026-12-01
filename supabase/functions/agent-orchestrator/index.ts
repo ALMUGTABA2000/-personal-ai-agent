@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { loadProviderConfigs, generateWithFallback, isLikelySensitiveContent } from "../_shared/model-provider-runtime.ts";
-import { createExactActionHash } from "../_shared/action-hash.ts";
+import { createStoredActionApproval } from "../_shared/approval-service.ts";
 const allowedOrigin = "https://almugtaba2000.github.io";
 const corsHeaders = {
   "Access-Control-Allow-Origin": allowedOrigin,
@@ -480,14 +480,12 @@ Deno.serve(async (req: Request) => {
               const description = typeof approval.description === "string" ? approval.description.trim().slice(0,1000) : "إجراء خارجي يحتاج موافقتك.";
               const payload = approval.payload && typeof approval.payload === "object" && !Array.isArray(approval.payload)
                 ? approval.payload as Record<string, unknown> : {};
-              const actionHash = await createExactActionHash({ actionType, riskLevel, description, payload });
-              const { data, error } = await adminSupabase.from("approvals").insert({
-                owner_id: ownerId, run_id: run.id, action_type: actionType,
-                risk_level: riskLevel, description, payload, action_hash: actionHash,
-                status: "pending", expires_at: new Date(Date.now() + 604800000).toISOString()
-              }).select("id").single();
-              if (error) throw error;
-              results.push("بانتظار موافقتك على إجراء حساس. رقم الطلب: " + data.id);
+              const created = await createStoredActionApproval(adminSupabase, {
+                ownerId, runId: run.id, actionType, riskLevel, description, payload,
+                expiresAt: new Date(Date.now() + 604800000).toISOString(),
+              });
+              if (!created.ok) throw new Error("APPROVAL_CREATE_" + created.reason);
+              results.push("بانتظار موافقتك على إجراء حساس. رقم الطلب: " + created.approvalId);
             }
             if (!plan.steps.length && !results.length) return plan.final_response || "أحتاج توضيحاً إضافياً قبل التنفيذ.";
             return [plan.final_response, ...results].filter(x => typeof x === "string" && x.trim()).join("\n");
