@@ -1,49 +1,51 @@
 # Model provider fallback and local runtime
 
-## Scope
-The provider router is a deterministic policy module, not a live model client. It does not read API keys, make requests, infer provider quota state, or claim that a provider is connected. A future server-side adapter must supply an explicit provider snapshot from secret availability, configured model/endpoint, health checks, and observed quota state.
+## Scope and current architecture
+The feature branch contains a server-side, non-streaming provider runtime integrated into both the orchestrator's structured planner and ordinary chat response path. The runtime loads server-only environment configuration, applies provider eligibility and sensitive-data policy, invokes one provider at a time, and falls back only for explicitly transient failures.
+
+The provider router is a deterministic policy module. It does not read secrets or make network calls. The adapter layer performs bounded HTTP requests and provider-specific request/response parsing. No model output can directly authorize an external side effect.
 
 ## Supported provider slots
-- Gemini API / Google AI Studio
+- Ollama
+- Google Gemini
 - Groq
 - OpenRouter
-- Ollama (local or securely tunnelled endpoint)
 
-The router orders eligible providers as Ollama, Gemini, Groq, OpenRouter. A provider is eligible only when enabled, configured, healthy, credential-ready (except local Ollama), and capable of the requested task. The order can be changed by a later owner-configurable policy, but must not be controlled by model output.
+The default attempt order is Ollama, Gemini, Groq, OpenRouter. A provider is configuration-eligible only when its endpoint/model are configured and credentials are present where required. The runtime currently treats a configured provider as eligible to attempt; it does **not** perform a separate preflight health probe. Actual availability is learned from the request result.
 
 ## Fallback rules
-Fallback is eligible only for network errors, timeouts, HTTP 408/425/429, and transient upstream HTTP 5xx statuses. Do not silently fall back for invalid credentials (401/403), malformed requests, unsupported models, policy refusals, or billing/payment failures. A 429 may represent a per-minute or daily quota; the adapter should record `Retry-After` when present, apply bounded cooldown/backoff, and persist provider health/quota observations in a server-owned table before treating the provider as unavailable for later tasks.
+Fallback is eligible only for network errors, timeouts, HTTP 408/425/429, and transient upstream HTTP 5xx statuses. Do not silently fall back for invalid credentials (401/403), billing/payment failures (402), malformed requests, unsupported models, policy refusals, or invalid provider responses.
 
-Do not retry or rotate a non-idempotent tool action just because the model request failed. Model generation and external side effects are separate steps; side-effect tools retain their own idempotency and approval gates.
+There is no persistent provider quota/cooldown store yet. A 429 may represent a per-minute or daily quota; a future implementation should record Retry-After when present and apply bounded cooldowns without pretending that provider-wide quotas are owner-specific.
+
+Do not retry or rotate a non-idempotent tool action because a model request failed. Model generation and external side effects are separate steps; side-effect tools require their own idempotency and approval gates.
 
 ## Data protection
-Sensitive owner data is routed to local providers only by default. Cloud use for sensitive data requires an explicit policy permission and applicable owner consent. Never place provider keys in browser code, repository files, logs, prompts, or model-visible tool output. Load credentials only from server-side managed secrets.
+A conservative sensitive-content heuristic is applied before provider selection. Flagged requests remain on local providers by default. Cloud use for flagged content requires the explicit server-side setting ALLOW_CLOUD_FOR_SENSITIVE_DATA=true. The detector is best-effort and is not a guarantee that all confidential content will be recognized. Do not enable the override without a deliberate data-handling decision.
 
-## Ollama limitations
-Ollama is not automatically reachable from Supabase Edge Functions. A local machine must remain online, run Ollama, and expose a narrowly scoped authenticated endpoint through a secure private tunnel or gateway. Do not expose the Ollama port directly to the public internet. A phone can control a trusted machine remotely, but a phone alone does not turn an Edge Function into a local runtime. Local inference is not literally cost-free: hardware, electricity, bandwidth, storage, and tunnel availability still matter.
+Never place provider keys in browser code, repository files, logs, prompts, or model-visible tool output. Credentials are read only from server-side managed environment secrets.
 
-## Free-tier reality
-Provider free tiers have changing request, token, model, and daily limits; they are not guaranteed capacity or a service-level agreement. Multi-provider fallback improves resilience only when credentials are configured, the target models are compatible, and providers have remaining capacity. OpenRouter model availability and provider routing can vary. No provider is marked connected by this policy module.
+## Environment configuration
+- Gemini: GEMINI_API_KEY, optional GEMINI_MODEL (default gemini-2.5-flash).
+- Groq: GROQ_API_KEY, optional GROQ_MODEL (default openai/gpt-oss-120b).
+- OpenRouter: OPENROUTER_API_KEY and OPENROUTER_MODEL.
+- Ollama: OLLAMA_BASE_URL, OLLAMA_MODEL, optional OLLAMA_API_KEY; remote endpoints additionally require OLLAMA_ALLOWED_HOSTS, HTTPS, and authentication.
+- Legacy LLM_API_KEY, LLM_BASE_URL, and LLM_MODEL are recognized only when the endpoint host is one of the supported cloud providers.
 
-## Current status
-- Deterministic selection/fallback policy and unit tests: added in this branch.
-- Provider HTTP adapters and orchestrator chat/planner integration: implemented in the feature branch; real provider credentials and live provider calls remain unconfigured/unverified. Persistent quota state and cooldown scheduling are not implemented.
-- Ollama health probe and secure tunnel enrollment: not implemented.
-- No OAuth, API secrets, Supabase production settings, or production deployments changed.
+The orchestrator status response reports the configured provider names only. It does not expose secret values and does not claim that a provider is reachable.
 
-## Adapter implementation status
-A server-side, non-streaming adapter layer now exists for Gemini, Groq, OpenRouter, and Ollama. It uses provider-specific request/response formats, requires an explicit host allowlist, requires HTTPS for cloud endpoints, limits request duration and response size, returns sanitized typed errors, and never logs or reads credentials itself. Credentials must be supplied by a server-only caller.
-The adapter layer is not yet wired into the orchestrator's streaming response path or the plan-and-execute planner. The existing orchestrator still uses its legacy environment-variable route and fallback behavior. Do not mark multi-provider routing as active until orchestration integration and end-to-end tests are complete.
+## Adapter security and limitations
+The server-side adapters use provider-specific request/response formats, exact host allowlists, HTTPS for cloud endpoints, bounded request duration and response size, redirect rejection, and sanitized typed errors. They are non-streaming. The existing UI stream receives the completed model response as one delta; token-level streaming remains a follow-up optimization.
 
-## Runtime wiring
-The orchestrator's structured plan-and-execute planner now loads provider configuration from server-side environment variables and calls the bounded fallback runtime. Supported variables:
-- Gemini: `GEMINI_API_KEY`, optional `GEMINI_MODEL` (defaults to `gemini-2.5-flash`).
-- Groq: `GROQ_API_KEY`, optional `GROQ_MODEL` (defaults to `openai/gpt-oss-120b`).
-- OpenRouter: `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`.
-- Ollama: `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, optional `OLLAMA_API_KEY`; non-loopback hosts additionally require `OLLAMA_ALLOWED_HOSTS` and authentication.
-- Legacy `LLM_API_KEY`, `LLM_BASE_URL`, and `LLM_MODEL` are recognized only when the endpoint host is one of the supported cloud providers.
+Ollama on localhost inside Supabase Edge Functions refers to the Edge runtime itself, not the user's phone or computer. A remote Ollama service requires an authenticated HTTPS private tunnel and exact host allowlisting. No tunnel has been enrolled. Never expose port 11434 directly to the public internet.
 
-The fallback runtime attempts configured providers in the router's order and advances only after network/timeout or explicitly transient HTTP failures. It does not retry 401/403/402, malformed output, or other permanent errors. Sensitive requests are blocked from cloud providers by default. The planner is now wired to this runtime; the ordinary streaming chat response path still uses the legacy single-provider implementation and is not yet multi-provider.
-Ollama running on the user's phone or computer is not reachable from Supabase merely by setting a localhost URL. Remote Ollama requires an authenticated HTTPS private tunnel and an exact host allowlist; no tunnel has been enrolled.
+## Validation and deployment status
+- Provider selection, adapters, fallback runtime, and mocked tests are included in the feature branch.
+- The orchestrator planner and chat response path use the multi-provider runtime in the feature branch.
+- CI validates the Deno modules and orchestrator type safety.
+- No provider credentials are configured or live provider requests verified.
+- Persistent quota/cooldown state, provider health probes, Ollama tunnel enrollment, and token-level streaming are not implemented.
+- No production migration, secret change, Edge Function deployment, or external action has been performed.
+- The PR remains a draft and must be reviewed before merge or deployment.
 
-Sensitive-content routing also applies a conservative heuristic for common passwords, OTP/API keys, financial identifiers, medical references, email addresses, phone-like numbers, and Arabic equivalents. This is a best-effort detector, not a guarantee that all confidential information is recognized. Cloud processing of flagged content is disabled unless the server operator explicitly sets `ALLOW_CLOUD_FOR_SENSITIVE_DATA=true`; do not enable it without an appropriate data-handling decision.
+Free-tier quotas, model availability, and provider terms can change. Fallback improves resilience only when valid credentials are configured and the selected models remain available; it does not guarantee free or uninterrupted inference.
