@@ -18,7 +18,9 @@ This package adds an approval-bound execution contract and a Docker runtime adap
 
 Run only on a dedicated, disposable Linux VM controlled by the owner, with Docker Engine configured and a pinned Deno image already loaded. The host process needs narrowly scoped access to the Docker daemon; access to a Docker daemon is effectively host-root authority. Do not run this adapter inside a general-purpose application host or expose its API publicly.
 
-The runner reports acceptance only when the runtime confirms a passing exit code; failed, timed-out, unavailable, or empty test runs are rejected. This does not certify the generated code as safe or authorize its activation.\n\nThe adapter is not a substitute for a hardened VM boundary. Use a disposable VM or stronger sandbox runtime for hostile multi-tenant workloads. Do not place personal files or unrelated workloads on the host.
+The runner reports acceptance only when the runtime confirms a passing exit code; failed, timed-out, unavailable, or empty test runs are rejected. This does not certify the generated code as safe or authorize its activation.
+
+The adapter is not a substitute for a hardened VM boundary. Use a disposable VM or stronger sandbox runtime for hostile multi-tenant workloads. Do not place personal files or unrelated workloads on the host.
 
 ## Current limitations
 
