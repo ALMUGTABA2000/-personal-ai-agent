@@ -10,7 +10,7 @@ const manifest = {
 };
 async function makeDraft(): Promise<SandboxDraft> {
   const draft: SandboxDraft = {
-    ownerId: "owner-test", manifest,
+    ownerId: "owner-test", manifest: structuredClone(manifest),
     files: [{ path: "demo_test.ts", content: 'Deno.test("safe test", () => {});\n' }],
     approval: { id: "approval-1" },
   };
