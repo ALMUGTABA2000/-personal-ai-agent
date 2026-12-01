@@ -34,6 +34,10 @@ jobs:
         run: deno test supabase/functions/_shared/approval-service_test.ts
       - name: Type-check database approval lookup
         run: deno check supabase/functions/_shared/approval-service.ts
+      - name: Test multi-provider model routing and fallback policy
+        run: deno test supabase/functions/_shared/model-provider-router_test.ts
+      - name: Type-check multi-provider model routing
+        run: deno check supabase/functions/_shared/model-provider-router.ts
       - name: Test audited automation catalogue
         run: deno test supabase/functions/_shared/agent-automation-catalog_test.ts
       - name: Type-check automation catalogue
