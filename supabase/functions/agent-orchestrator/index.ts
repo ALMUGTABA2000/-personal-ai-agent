@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { loadProviderConfigs, generateWithFallback, isLikelySensitiveContent } from "../_shared/model-provider-runtime.ts";
+import { createExactActionHash } from "../_shared/action-hash.ts";
 const allowedOrigin = "https://almugtaba2000.github.io";
 const corsHeaders = {
   "Access-Control-Allow-Origin": allowedOrigin,
@@ -24,6 +25,10 @@ Deno.serve(async (req: Request) => {
     global: { headers: { Authorization: "Bearer " + token } },
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+  const adminSupabase = serviceRoleKey ? createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  }) : null;
   const { data: userData, error: userError } = await supabase.auth.getUser(token);
   if (userError || !userData.user) return json({ error: "UNAUTHENTICATED", detail: "تعذر التحقق من جلسة الدخول. سجّل الخروج ثم الدخول مجدداً." }, 401);
   const ownerId = userData.user.id;
@@ -292,7 +297,11 @@ Deno.serve(async (req: Request) => {
             if (!parsedPlan || typeof parsedPlan !== "object") throw new Error("PLANNER_INVALID_JSON_OBJECT");
             const plan = parsedPlan;
             const allowed = ["create_project","create_task","list_projects","list_tasks","complete_task","save_memory","list_memories","list_prospects","create_prospect","update_prospect","ktus_repo_status","ktus_list_branches","ktus_read_file"];
-            if (!Array.isArray(plan.steps) || plan.steps.length > 8 || !Array.isArray(plan.approvals || [])) throw new Error("PLANNER_INVALID_PLAN_SHAPE");
+            if (!Array.isArray(plan.steps) || plan.steps.length > 8 ||
+                !Array.isArray(plan.approvals || []) || (plan.approvals || []).length > 8 ||
+                (plan.approvals || []).some((approval: any) => !approval || typeof approval !== "object" || Array.isArray(approval))) {
+              throw new Error("PLANNER_INVALID_PLAN_SHAPE");
+            }
             if (plan.steps.some((item: any) => !item || !allowed.includes(item.tool) || !item.args || typeof item.args !== "object" || Array.isArray(item.args))) throw new Error("PLANNER_UNSAFE_OR_INVALID_TOOL_STEP");
             await supabase.from("agent_runs").update({ selected_plan: plan, metadata: { orchestrator_version: "0.10.0", mode: "plan_and_execute", planner_model: plannerModel, planner_provider: plannerProvider } }).eq("owner_id", ownerId).eq("id", run.id);
             const results = [];
@@ -465,12 +474,16 @@ Deno.serve(async (req: Request) => {
               }
             }
             for (const approval of (plan.approvals || [])) {
-              const { data, error } = await supabase.from("approvals").insert({
-                owner_id: ownerId, run_id: run.id,
-                action_type: typeof approval.action_type === "string" ? approval.action_type.slice(0,100) : "external_action",
-                risk_level: approval.risk_level === "critical" ? "critical" : "high",
-                description: typeof approval.description === "string" ? approval.description.slice(0,1000) : "إجراء خارجي يحتاج موافقتك.",
-                payload: approval.payload && typeof approval.payload === "object" ? approval.payload : {},
+              if (!adminSupabase) throw new Error("APPROVAL_SERVER_CONFIG_MISSING");
+              const actionType = typeof approval.action_type === "string" ? approval.action_type.trim().slice(0,100) : "external_action";
+              const riskLevel = approval.risk_level === "critical" ? "critical" : "high";
+              const description = typeof approval.description === "string" ? approval.description.trim().slice(0,1000) : "إجراء خارجي يحتاج موافقتك.";
+              const payload = approval.payload && typeof approval.payload === "object" && !Array.isArray(approval.payload)
+                ? approval.payload as Record<string, unknown> : {};
+              const actionHash = await createExactActionHash({ actionType, riskLevel, description, payload });
+              const { data, error } = await adminSupabase.from("approvals").insert({
+                owner_id: ownerId, run_id: run.id, action_type: actionType,
+                risk_level: riskLevel, description, payload, action_hash: actionHash,
                 status: "pending", expires_at: new Date(Date.now() + 604800000).toISOString()
               }).select("id").single();
               if (error) throw error;
