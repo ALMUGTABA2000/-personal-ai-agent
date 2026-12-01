@@ -10,7 +10,7 @@ Deno.test("empty prospect receives low evidence completeness and actionable gaps
 Deno.test("invalid URL and amount do not earn evidence points", () => {
   const result = scoreProspectEvidence({
     source_url: "javascript:alert(1)", estimated_value: -50, currency: "USD",
-    problem_hypothesis: "An assumed problem", evidence_summary: "Some unverified text",
+    problem_hypothesis: "A clearly written problem hypothesis without supporting evidence.", evidence_summary: "Some unverified text",
   });
   if (result.breakdown.source_and_problem_evidence !== 5) throw new Error("invalid source should not score");
   if (result.breakdown.commercial_economics !== 0) throw new Error("invalid amount should not score");
