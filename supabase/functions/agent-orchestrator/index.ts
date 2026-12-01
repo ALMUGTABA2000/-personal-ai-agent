@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { loadProviderConfigs, generateWithFallback } from "../_shared/model-provider-runtime.ts";
 const allowedOrigin = "https://almugtaba2000.github.io";
 const corsHeaders = {
   "Access-Control-Allow-Origin": allowedOrigin,
@@ -279,7 +280,8 @@ Deno.serve(async (req: Request) => {
         };
 
         const planAndExecute = async () => {
-          if (!apiKey || !baseUrl || !model || !baseUrl.startsWith("https://")) return null;
+          const providerConfigs = loadProviderConfigs((name) => Deno.env.get(name) || "");
+          if (!providerConfigs.length) return null;
           const prompt = [
             "أنت مخطط أدوات لوكيل تنفيذي. أخرج JSON فقط بالشكل:",
             '{"steps":[{"tool":"create_project|create_task|list_projects|list_tasks|complete_task|save_memory|list_memories|list_prospects|create_prospect|update_prospect|ktus_repo_status|ktus_list_branches|ktus_read_file","args":{}}],"approvals":[{"action_type":"...","risk_level":"high|critical","description":"...","payload":{}}],"final_response":"..."}',
@@ -291,42 +293,16 @@ Deno.serve(async (req: Request) => {
             "لا تكتب markdown أو نصاً خارج JSON."
           ].join("\n");
           try {
-            let parsedPlan: any = null;
-            let plannerModel = model;
-            const plannerCandidates = [model];
-            if (baseUrl.includes("generativelanguage.googleapis.com")) {
-              const fallbackModel = Deno.env.get("LLM_FALLBACK_MODEL") || "gemini-3.5-flash-lite";
-              if (fallbackModel && fallbackModel !== model) plannerCandidates.push(fallbackModel);
-            }
-            let plannerFailure = "";
-            for (const candidate of plannerCandidates) {
-              try {
-                const response = await fetch(baseUrl + "/chat/completions", {
-                  method: "POST", signal: AbortSignal.timeout(22000),
-                  headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
-                  body: JSON.stringify({ model: candidate, stream: false, temperature: 0, response_format: { type: "json_object" }, messages: [{ role: "system", content: prompt }, { role: "user", content: message }] })
-                });
-                if (!response.ok) {
-                  const errorText = await response.text().catch(() => "");
-                  throw new Error("PLANNER_HTTP_" + response.status + ": " + errorText.slice(0, 350));
-                }
-                const result = await response.json();
-                const content = result && result.choices && result.choices[0] && result.choices[0].message && result.choices[0].message.content;
-                if (typeof content !== "string") throw new Error("PLANNER_EMPTY_OR_NON_TEXT_RESPONSE");
-                parsedPlan = JSON.parse(content.trim());
-                plannerModel = candidate;
-                break;
-              } catch (attemptError) {
-                plannerFailure = attemptError instanceof Error ? attemptError.message : "خطأ غير معروف في مخطط التنفيذ.";
-                console.warn("plan-and-execute model attempt failed", { model: candidate, error: plannerFailure.slice(0, 250) });
-              }
-            }
-            if (!parsedPlan) throw new Error("PLANNER_UNAVAILABLE: " + plannerFailure.slice(0, 300));
+            const generatedPlan = await generateWithFallback(providerConfigs, { system: prompt, user: message, json: true });
+            const parsedPlan: any = JSON.parse(generatedPlan.text);
+            const plannerModel = generatedPlan.model;
+            const plannerProvider = generatedPlan.provider;
+            if (!parsedPlan || typeof parsedPlan !== "object") throw new Error("PLANNER_INVALID_JSON_OBJECT");
             const plan = parsedPlan;
             const allowed = ["create_project","create_task","list_projects","list_tasks","complete_task","save_memory","list_memories","list_prospects","create_prospect","update_prospect","ktus_repo_status","ktus_list_branches","ktus_read_file"];
             if (!Array.isArray(plan.steps) || plan.steps.length > 8 || !Array.isArray(plan.approvals || [])) throw new Error("PLANNER_INVALID_PLAN_SHAPE");
             if (plan.steps.some((item: any) => !item || !allowed.includes(item.tool) || !item.args || typeof item.args !== "object" || Array.isArray(item.args))) throw new Error("PLANNER_UNSAFE_OR_INVALID_TOOL_STEP");
-            await supabase.from("agent_runs").update({ selected_plan: plan, metadata: { orchestrator_version: "0.9.0", mode: "plan_and_execute", planner_model: plannerModel } }).eq("owner_id", ownerId).eq("id", run.id);
+            await supabase.from("agent_runs").update({ selected_plan: plan, metadata: { orchestrator_version: "0.10.0", mode: "plan_and_execute", planner_model: plannerModel, planner_provider: plannerProvider } }).eq("owner_id", ownerId).eq("id", run.id);
             const results = [];
             let stepNumber = 2;
             for (const item of plan.steps) {
