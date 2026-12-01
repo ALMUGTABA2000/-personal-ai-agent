@@ -38,3 +38,10 @@ Deno.test("requires authentication for remote Ollama endpoints",async()=>{
  try{await generateWithFallback([remote],{system:"s",user:"u"},async()=>new Response("{}"));throw new Error("expected rejection");}
  catch(e){eq(asAdapter(e).kind,"configuration");}
 });
+
+Deno.test("flags likely credentials, financial identifiers, and Arabic personal data", () => {
+  assert(isLikelySensitiveContent("my API key is abc"), "API key not detected");
+  assert(isLikelySensitiveContent("كلمة المرور 12345"), "Arabic password not detected");
+  assert(isLikelySensitiveContent("account number 123456789012"), "account number not detected");
+  assert(!isLikelySensitiveContent("Please summarize this public article"), "ordinary text falsely flagged");
+});
