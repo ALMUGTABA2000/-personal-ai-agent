@@ -6,6 +6,10 @@ export function countDiscoveredDenoTests(output: string): number | null {
   if (matches.length === 0) return null;
   return matches.reduce((sum, match) => sum + Number(match[1]), 0);
 }
+export function hasSuccessfulDenoTestRun(exitCode: number, output: string): boolean {
+  const executedTests = countDiscoveredDenoTests(output);
+  return exitCode === 0 && executedTests !== null && executedTests > 0;
+}
 export function hasDenoTestFiles(files: Array<{ path: string; content: string }>): boolean {
   return files.some((file) =>
     /(?:^|\/)[^/]+(?:_test|\.test)\.tsx?$/.test(file.path) &&
@@ -75,7 +79,7 @@ export class DockerSandboxRuntime implements SandboxRuntime {
         const started = await this.command(["start", "--attach", containerId], SANDBOX_LIMITS.timeoutMs);
         exitCode = started.code; stdout = decode(started.stdout); stderr = decode(started.stderr);
         const executedTests = countDiscoveredDenoTests(stdout);
-        status = exitCode === 0 && executedTests !== null && executedTests > 0 ? "passed" : "failed";
+        status = hasSuccessfulDenoTestRun(exitCode, stdout) ? "passed" : "failed";
         if (status === "failed" && (executedTests === null || executedTests === 0)) {
           stderr = (stderr ? stderr + "\n" : "") + "SANDBOX_NO_TESTS_EXECUTED: runtime output did not prove that at least one Deno test ran.";
         }
