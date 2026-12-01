@@ -45,6 +45,7 @@ Ollama on localhost inside Supabase Edge Functions refers to the Edge runtime it
 - CI validates the Deno modules and orchestrator type safety.
 - No provider credentials are configured or live provider requests verified.
 - Persistent quota/cooldown state, provider health probes, Ollama tunnel enrollment, and token-level streaming are not implemented.
+- Approval creation in the feature branch uses a server-side service-role client after session verification and stores a canonical SHA-256 digest bound to action payload, owner ID, and run ID; the migration adding the digest column remains unapplied in production.
 - No production migration, secret change, Edge Function deployment, or external action has been performed.
 - The PR remains a draft and must be reviewed before merge or deployment.
 
