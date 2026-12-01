@@ -23,7 +23,7 @@ Deno.test("purchase signals improve willingness evidence but never mark a prospe
     proposed_solution: "A scoped service response that directly addresses the documented need.",
     service_type: "software", estimated_value: 5000, currency: "USD",
     next_action: "Review tender requirements", contact_channel: "official website",
-    notes: "Tender and procurement notice. Check license required and delivery cost breakdown.",
+    notes: "Tender and procurement notice. Check license required and operational constraints.",
   });
   if (result.breakdown.willingness_to_pay_signals !== 12) throw new Error("tender signal not detected");
   if (result.score_type !== "evidence_completeness_not_conversion_probability") throw new Error("score type missing");
