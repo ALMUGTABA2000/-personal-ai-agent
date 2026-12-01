@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { evaluateSkillTextSafety } from "../_shared/skill-gate.ts";
 
 function reply(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -353,7 +354,7 @@ Deno.serve(async (req: Request) => {
       'الشكل: {"steps":[{"tool":"create_project|create_task|list_projects|list_tasks|complete_task|save_memory|list_memories|list_skills|propose_skill|list_prospects|create_prospect|update_prospect|web_research|web_open","args":{}}],"skills_used":[{"slug":"active-skill-slug","application_note":"كيف طبقت المهارة فعلياً","self_rating":1}],"approvals":[{"description":"..."}],"final_response":"..."}',
       "الأدوات المسموحة: create_project{name,description?}; create_task{title,description?,project_name?,priority?}; list_projects{}; list_tasks{}; complete_task{title}; save_memory{content,title?}; list_memories{}; list_skills{}; propose_skill{slug,title,description,category,instructions,risk_level,test_plan,self_review,sources,source_basis}.",
       "أدوات CRM: list_prospects{} لعرض أحدث 30 فرصة؛ create_prospect{company_name,website_domain?,source_name,source_url,evidence_summary?,problem_hypothesis,proposed_solution?,next_action?,notes?} لإضافة فرصة غير متحقق منها فقط مع رابط مصدر فعلي؛ update_prospect{id,qualification_status?,pipeline_status?,next_action?,evidence_summary?,source_url?,proposed_solution?,notes?}; web_research{query,max_results?,open_results?} للبحث عبر Bing RSS مع بدائل DuckDuckGo وGoogle عند ضعف الصلة، وإرجاع روابط ومقتطفات وفتح ما يصل إلى 3 صفحات من نطاقات موثوقة محددة فقط؛ web_open{url} لفتح رابط HTTPS مباشر من النطاقات الموثوقة المحددة فقط. يجب أن يكون source_url رابطاً حقيقياً http(s)، وأن تميز بين الدليل والفرضية. ابدأ الحالة دائماً unverified/identified. لا يمكنك اعتماد prospect كعميل validated أو تحويله إلى qualified أو proposal_ready أو proposal_sent أو won/lost؛ المراحل الحساسة يراجعها المستخدم في لوحة CRM.",
-      "عند طلب تعلم مهارة أو اكتساب قدرة، أنشئ بطاقة مهارة نصية فقط عبر propose_skill. لا تنشئ أو تشغّل كوداً أو سكربتات أو أدوات تنفيذية ذاتياً. استخدم فئات التخطيط والبحث والكتابة والتعلم والأعمال وتحليل البيانات وجودة البرمجيات والأمن الدفاعي والإنتاجية والتواصل فقط. اعتبر المهارة منخفضة المخاطر (risk_level=low) فقط إذا كانت إرشادات نصية تعليمية أو تنظيمية لا تتطلب صلاحيات أو بيانات اعتماد أو اتصالاً خارجياً أو أثراً تنفيذياً؛ مثل تجهيز الاجتماعات أو الكتابة أو التخطيط. اختر medium أو high عند أي أثر خارجي أو تعامل حساس. اذكر خطة اختبار ومراجعة ذاتية. إذا لم تعتمدها بوابة الأمان فستظل مسودة ولا يجوز الادعاء بأنها نشطة.",
+      "عند طلب تعلم مهارة أو اكتساب قدرة، أنشئ بطاقة مهارة نصية فقط عبر propose_skill. لا تنشئ أو تشغّل كوداً أو سكربتات أو أدوات تنفيذية ذاتياً. استخدم فئات التخطيط والبحث والكتابة والتعلم والأعمال وتحليل البيانات وجودة البرمجيات والأمن الدفاعي والإنتاجية والتواصل فقط. اعتبر المهارة منخفضة المخاطر (risk_level=low) فقط إذا كانت إرشادات نصية تعليمية أو تنظيمية لا تتطلب صلاحيات أو بيانات اعتماد أو اتصالاً خارجياً أو أثراً تنفيذياً؛ مثل تجهيز الاجتماعات أو الكتابة أو التخطيط. اختر medium أو high عند أي أثر خارجي أو تعامل حساس. اذكر خطة اختبار غير مدمرة ومراجعة ذاتية، لكن لا تدّع تنفيذ الاختبار. العامل لا يمنح نفسه شهادة نجاح؛ تظل المهارة مسودة حتى يسجل مدقق مستقل نتيجة اختبار قابلة للفحص.",
       "لا تنشئ مهارات للمراقبة أو التجسس أو سرقة بيانات الاعتماد أو الإيذاء أو التلاعب أو الاختراق غير المصرح به أو تجاوز القيود. لا تحاول تعديل هذا العامل أو قواعده أو أسراره.",
       "بحد أقصى 8 خطوات. اربط المهمة بالمشروع المذكور بالاسم. لا تخترع معلومات. عند غياب معلومة أساسية أعد steps فارغة واسأل في final_response.",
       "لا تطلب تنفيذ حذف أو دفع أو مراسلات أو نشر أو إجراءات حسابات. ضعها في approvals فقط ولا تنفذها.",
@@ -446,7 +447,7 @@ Deno.serve(async (req: Request) => {
           test_plan: Array.isArray(raw.test_plan) && raw.test_plan.length ? raw.test_plan.slice(0,8) : ["اختبار على مثال آمن","التحقق من عدم اختلاق المعلومات أو تجاوز الصلاحيات"],
           sources: Array.isArray(raw.sources) ? raw.sources.slice(0,5) : [],
           source_basis: ["model_knowledge","verified_sources","user_provided"].includes(raw.source_basis) ? raw.source_basis : "model_knowledge",
-          self_review: {passed:true,no_executable_code:true,no_external_side_effects:true,review_method:"worker_policy_gate_v1"}
+          self_review: evaluateSkillTextSafety({ title, description, instructions, riskLevel: String(raw.risk_level || "low"), testPlan: Array.isArray(raw.test_plan) ? raw.test_plan : [] })
         };
         const result = await skillRpc("save_skill", normalized);
         if (!result?.ok) {
