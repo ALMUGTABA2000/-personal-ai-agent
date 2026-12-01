@@ -64,3 +64,19 @@ Deno.test("fails closed if runtime claims network or production access", async (
   const result = await executeToolDraft(draft, runtime, verifier);
   assertEquals(result.accepted, false);
 });
+
+Deno.test("does not accept failed, timed-out, or unavailable sandbox runs", async () => {
+  const draft = await makeDraft();
+  const hash = await hashSandboxAction(draft.ownerId, draft.manifest, draft.files);
+  const verifier = new FakeApprovalVerifier({ ownerId: draft.ownerId, toolId: draft.manifest.id, actionHash: hash });
+  for (const status of ["failed", "timed_out", "unavailable"] as const) {
+    const runtime: SandboxRuntime = { execute: async () => ({
+      status, exitCode: status === "failed" ? 1 : null, stdout: "", stderr: "",
+      actionHash: hash, startedAt: new Date(0).toISOString(), finishedAt: new Date(1).toISOString(),
+      runtime: "docker", networkEnabled: false, secretsMounted: false, productionAccess: false,
+      artifactsPersisted: false,
+    }) };
+    const result = await executeToolDraft(draft, runtime, verifier);
+    assertEquals(result.accepted, false);
+  }
+});
