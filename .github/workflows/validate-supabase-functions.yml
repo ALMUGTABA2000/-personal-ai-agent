@@ -26,6 +26,10 @@ jobs:
         run: deno test supabase/functions/_shared/workflow-planner_test.ts
       - name: Type-check tool catalogue and workflow planner
         run: deno check supabase/functions/_shared/agent-tool-catalog.ts supabase/functions/_shared/workflow-planner.ts
+      - name: Test connector adapter and exact approval policy
+        run: deno test supabase/functions/_shared/connector-adapter_test.ts
+      - name: Type-check connector and approval contracts
+        run: deno check supabase/functions/_shared/connector-adapter.ts supabase/functions/_shared/approval-policy.ts
       - name: Test audited automation catalogue
         run: deno test supabase/functions/_shared/agent-automation-catalog_test.ts
       - name: Type-check automation catalogue
