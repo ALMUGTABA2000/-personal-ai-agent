@@ -81,13 +81,13 @@ Deno.test("empty approval context is rejected before database access", async () 
 
 
 Deno.test("approval creation stores the server-derived hash for the exact action", async () => {
-  let inserted: Record<string, unknown> | null = null;
+  const captured = new Map<string, Record<string, unknown>>();
   const db: ApprovalCreateClient = {
     from(table: string) {
       assertEquals(table, "approvals");
       return {
         insert(values: Record<string, unknown>) {
-          inserted = values;
+          captured.set("inserted", values);
           return {
             select(columns: string) {
               assertEquals(columns, "id");
@@ -111,6 +111,7 @@ Deno.test("approval creation stores the server-derived hash for the exact action
   });
   assertEquals(result.ok, true);
   assertEquals(result.ok ? result.approvalId : "", "approval-created-1");
+  const inserted = captured.get("inserted");
   assertEquals(inserted?.owner_id, "owner-1");
   assertEquals(inserted?.run_id, "run-1");
   assertEquals(inserted?.status, "pending");
