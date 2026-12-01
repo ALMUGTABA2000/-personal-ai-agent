@@ -1,4 +1,4 @@
-import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
+function assertEquals(actual: unknown, expected: unknown) { if (actual !== expected) throw new Error("assertion failed: " + String(actual) + " !== " + String(expected)); }
 import { hashSandboxAction, type SandboxDraft, type SandboxExecutionRequest, type SandboxExecutionResult } from "./sandbox-contract.ts";
 import { executeToolDraft, type SandboxRuntime } from "./sandbox-runner.ts";
 const manifest = {
