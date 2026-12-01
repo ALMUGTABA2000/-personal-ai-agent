@@ -1,11 +1,15 @@
-import { SANDBOX_LIMITS, validateSandboxDraft, type SandboxDraft, type SandboxExecutionRequest, type SandboxExecutionResult } from "./sandbox-contract.ts";
+import { SANDBOX_LIMITS, validateSandboxDraft, type SandboxApprovalProof, type SandboxApprovalReference, type SandboxApprovalVerifier, type SandboxDraft, type SandboxExecutionRequest, type SandboxExecutionResult } from "./sandbox-contract.ts";
 export interface SandboxRuntime { execute(request: SandboxExecutionRequest): Promise<SandboxExecutionResult>; }
 export type SandboxRunOutcome =
   | { accepted: true; validation: "eligible_for_isolated_review"; result: SandboxExecutionResult }
   | { accepted: false; reason: string };
-export async function executeToolDraft(draft: SandboxDraft, runtime: SandboxRuntime): Promise<SandboxRunOutcome> {
+export async function executeToolDraft(draft: SandboxDraft, runtime: SandboxRuntime, approvalVerifier: SandboxApprovalVerifier): Promise<SandboxRunOutcome> {
   const validation = await validateSandboxDraft(draft);
   if (!validation.allowed) return { accepted: false, reason: validation.reason };
+  const proof: SandboxApprovalProof = { ownerId: draft.ownerId, toolId: draft.manifest.id, actionHash: validation.actionHash };
+  let approved = false;
+  try { approved = await approvalVerifier.verify(draft.approval, proof); } catch { return { accepted: false, reason: "approval_verification_unavailable" }; }
+  if (!approved) return { accepted: false, reason: "explicit_owner_approval_required_or_scope_mismatch" };
   const request: SandboxExecutionRequest = {
     actionHash: validation.actionHash, manifest: draft.manifest,
     files: draft.files.map((file) => ({ path: file.path, content: file.content })),
