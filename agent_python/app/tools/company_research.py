@@ -1,4 +1,5 @@
 from urllib.parse import urlparse
+import ipaddress
 import httpx
 from app.config import get_settings
 
@@ -13,8 +14,16 @@ def fetch_company_website(url: str) -> dict:
     if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
         raise CompanyResearchError("only HTTPS URLs without embedded credentials are allowed")
     host = parsed.hostname.lower()
+    if parsed.port not in (None, 443):
+        raise CompanyResearchError("non-standard HTTPS ports are blocked")
     if host in {"localhost", "127.0.0.1", "::1"} or host.endswith((".local", ".internal")):
         raise CompanyResearchError("local hosts blocked")
+    try:
+        ip_address = ipaddress.ip_address(host)
+    except ValueError:
+        ip_address = None
+    if ip_address is not None and not ip_address.is_global:
+        raise CompanyResearchError("non-public IP addresses are blocked")
     response = httpx.post(
         "https://api.firecrawl.dev/v1/scrape",
         headers={"Authorization": f"Bearer {s.firecrawl_api_key}"},
