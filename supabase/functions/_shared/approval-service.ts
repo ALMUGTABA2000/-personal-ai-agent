@@ -4,6 +4,7 @@ import {
   type ApprovalDatabaseRow,
   type ApprovalDecision,
 } from "./approval-policy.ts";
+import { createExactActionHash, type ExactActionInput } from "./action-hash.ts";
 
 type ApprovalQuery = {
   eq(column: string, value: string): ApprovalQuery;
@@ -50,4 +51,73 @@ export async function validateStoredActionApproval(
     expectedActionHash: input.expectedActionHash,
     now: input.now,
   });
+}
+
+
+type ApprovalInsertSingle = {
+  single(): Promise<{ data: { id: string } | null; error: unknown }>;
+};
+type ApprovalInsertSelect = {
+  select(columns: string): ApprovalInsertSingle;
+};
+type ApprovalInsertQuery = {
+  insert(values: Record<string, unknown>): ApprovalInsertSelect;
+};
+export type ApprovalCreateClient = {
+  from(table: string): unknown;
+};
+export type StoredApprovalCreateInput = ExactActionInput & {
+  ownerId: string;
+  runId: string;
+  expiresAt: string;
+  now?: number;
+};
+export type StoredApprovalCreateResult =
+  | { ok: true; approvalId: string; actionHash: string }
+  | { ok: false; reason: "approval_context_invalid" | "approval_insert_failed" };
+
+/**
+ * Creates an owner-bound approval using a trusted server-side database client.
+ * The exact normalized action is hashed before insert; callers must never use
+ * a browser/user-scoped client where approval writes are revoked.
+ */
+export async function createStoredActionApproval(
+  db: ApprovalCreateClient,
+  input: StoredApprovalCreateInput,
+): Promise<StoredApprovalCreateResult> {
+  const expiry = Date.parse(input.expiresAt);
+  const now = input.now ?? Date.now();
+  if (!input.ownerId || !input.runId || !Number.isFinite(expiry) ||
+      !Number.isFinite(now) || expiry <= now ||
+      expiry > now + 7 * 24 * 60 * 60 * 1000 + 60_000) {
+    return { ok: false, reason: "approval_context_invalid" };
+  }
+
+  let actionHash: string;
+  try {
+    actionHash = await createExactActionHash({
+      actionType: input.actionType,
+      riskLevel: input.riskLevel,
+      description: input.description,
+      payload: input.payload,
+    });
+  } catch {
+    return { ok: false, reason: "approval_context_invalid" };
+  }
+
+  const table = db.from("approvals") as ApprovalInsertQuery;
+  const { data, error } = await table.insert({
+    owner_id: input.ownerId,
+    run_id: input.runId,
+    action_type: input.actionType,
+    risk_level: input.riskLevel,
+    description: input.description,
+    payload: input.payload,
+    action_hash: actionHash,
+    status: "pending",
+    expires_at: input.expiresAt,
+  }).select("id").single();
+
+  if (error || !data?.id) return { ok: false, reason: "approval_insert_failed" };
+  return { ok: true, approvalId: data.id, actionHash };
 }
