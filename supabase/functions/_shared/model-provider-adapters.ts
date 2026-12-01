@@ -54,6 +54,6 @@ export async function generateWithProvider(c: RuntimeModelConfig, input: {system
   try { r=await fetcher(req.url,{method:"POST",headers:req.headers,body:JSON.stringify(req.body),signal:AbortSignal.timeout(Math.min(60000,Math.max(1000,c.timeoutMs??20000))),redirect:"error"}); }
   catch(e) { const n=e instanceof Error?e.name:""; throw new ModelAdapterError(n==="TimeoutError"||n==="AbortError"?"MODEL_REQUEST_TIMEOUT":"MODEL_NETWORK_FAILURE",n==="TimeoutError"||n==="AbortError"?"timeout":"network"); }
   if(!r.ok) { try{await r.body?.cancel();}catch{} throw new ModelAdapterError("MODEL_PROVIDER_HTTP_"+r.status,"http",r.status); }
-  let p:unknown; try{p=JSON.parse(await boundedText(r,Math.min(4000000,Math.max(1024,c.maxResponseBytes??1000000)));}catch(e){if(e instanceof ModelAdapterError) throw e; throw new ModelAdapterError("MODEL_RESPONSE_INVALID_JSON","invalid_response");}
+  let p:unknown; try{p=JSON.parse(await boundedText(r,Math.min(4000000,Math.max(1024,c.maxResponseBytes??1000000))));}catch(e){if(e instanceof ModelAdapterError) throw e; throw new ModelAdapterError("MODEL_RESPONSE_INVALID_JSON","invalid_response");}
   return {provider:c.provider,model:c.model,text:responseText(c.provider,p)};
 }
