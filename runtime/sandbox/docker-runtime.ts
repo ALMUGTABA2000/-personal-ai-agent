@@ -1,6 +1,18 @@
 import { SANDBOX_LIMITS, type SandboxExecutionRequest, type SandboxExecutionResult } from "./sandbox-contract.ts";
 import type { SandboxRuntime } from "./sandbox-runner.ts";
 export type DockerRuntimeOptions = { dockerBinary: string; imageDigest: string };
+export function countDiscoveredDenoTests(output: string): number | null {
+  const matches = [...output.matchAll(/running\s+(\d+)\s+tests?\s+from/gi)];
+  if (matches.length === 0) return null;
+  return matches.reduce((sum, match) => sum + Number(match[1]), 0);
+}
+export function hasDenoTestFiles(files: Array<{ path: string; content: string }>): boolean {
+  return files.some((file) =>
+    /(?:^|\/)[^/]+(?:_test|\.test)\.tsx?$/.test(file.path) &&
+    /\bDeno\.test\s*\(/.test(file.content)
+  );
+}
+
 function decode(bytes: Uint8Array): string { return new TextDecoder().decode(bytes).slice(0, SANDBOX_LIMITS.maxLogBytes); }
 function safePath(path: string): string {
   if (!/^(?:src\/)?[A-Za-z0-9._/-]+\.(?:ts|tsx|js|mjs|json)$/.test(path) || path.startsWith("/") || path.split("/").includes("..")) throw new Error("UNSAFE_SANDBOX_PATH");
