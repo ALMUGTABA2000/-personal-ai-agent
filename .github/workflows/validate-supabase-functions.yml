@@ -18,6 +18,10 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
+      - name: Type-check isolated sandbox modules
+        run: deno check runtime/sandbox/sandbox-contract.ts runtime/sandbox/sandbox-runner.ts runtime/sandbox/docker-runtime.ts
+      - name: Test approval-bound sandbox runner
+        run: deno test runtime/sandbox/sandbox-runner_test.ts
       - name: Type-check orchestrator
         run: deno check supabase/functions/agent-orchestrator/index.ts
       - name: Type-check queue worker
