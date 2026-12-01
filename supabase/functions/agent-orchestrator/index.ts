@@ -531,125 +531,18 @@ Deno.serve(async (req: Request) => {
             await supabase.from("agent_steps").update({ provider: "local-instant", model_id: "local-rule-v1" }).eq("id", step.id);
             await supabase.from("agent_runs").update({ metadata: { orchestrator_version: "0.9.0", mode: "local_instant", provider_api: "local_rule" } }).eq("id", run.id);
           } else {
-            if (!apiKey || !baseUrl || !model) throw new Error("MODEL_PROVIDER_NOT_CONFIGURED: إعداد مزود النموذج غير مكتمل على الخادم. الأدوات المحلية ما زالت تعمل دون نموذج.");
-            if (!baseUrl.startsWith("https://")) throw new Error("INVALID_PROVIDER_URL");
-            const isGemini = baseUrl.includes("generativelanguage.googleapis.com");
-            const requestUrl = isGemini
-              ? "https://generativelanguage.googleapis.com/v1beta/interactions"
-              : baseUrl + "/chat/completions";
-            const requestHeaders: Record<string, string> = isGemini
-              ? { "x-goog-api-key": apiKey, "Content-Type": "application/json" }
-              : { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" };
-            const requestBody = isGemini
-              ? {
-                  model,
-                  input: "أنت المدير المنسق في وكيل تنفيذي شخصي. أجب بالعربية بوضوح واختصار مفيد. ابدأ بالجواب المباشر ثم أضف الخطوات اللازمة. ميّز بين ما أنجزته فعلاً وما تقترحه فقط. لا تدّع تنفيذ أي إجراء خارجي أو الوصول إلى حسابات غير متصلة. لا تنفذ معاملات مالية أو مراسلات أو حذفاً أو تغييرات خارجية؛ اطلب موافقة صريحة قبلها.\n\nطلب المستخدم: " + message,
-                  stream: true,
-                  generation_config: { thinking_level: "low" },
-                }
-              : {
-                  model, stream: true, max_tokens: 700,
-                  messages: [
-                    { role: "system", content: "أنت المدير المنسق في وكيل تنفيذي شخصي. أجب بالعربية بوضوح واختصار مفيد. ميّز بين ما أنجزته فعلاً وما تقترحه فقط. لا تدّع تنفيذ إجراء خارجي. اطلب موافقة قبل الإجراءات الحساسة." },
-                    { role: "user", content: message },
-                  ],
-                };
-            console.log("agent-orchestrator: provider request", { model, provider: isGemini ? "gemini-interactions" : "openai-compatible", run_id: run.id });
-            let response: Response;
-            let parseGeminiEvents = isGemini;
-            let activeModel = model;
-            try {
-              response = await fetch(requestUrl, {
-                method: "POST",
-                signal: AbortSignal.timeout(12000),
-                headers: requestHeaders,
-                body: JSON.stringify(requestBody),
-              });
-              if (!response.ok || !response.body) {
-                const errText = await response.text().catch(() => "");
-                throw new Error("PRIMARY_MODEL_HTTP_" + response.status + ": " + errText.slice(0, 400));
-              }
-            } catch (primaryError) {
-              if (!isGemini) throw primaryError;
-              const primaryReason = primaryError instanceof Error ? primaryError.message : "primary model unavailable";
-              activeModel = Deno.env.get("LLM_FALLBACK_MODEL") || "gemini-3.5-flash-lite";
-              parseGeminiEvents = false;
-              console.warn("agent-orchestrator: switching to Gemini fallback", { run_id: run.id, fallback_model: activeModel, primary_error: primaryReason.slice(0, 300) });
-              let geminiFallbackError = "";
-              try {
-                response = await fetch(baseUrl + "/chat/completions", {
-                  method: "POST", signal: AbortSignal.timeout(18000),
-                  headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    model: activeModel, stream: true, max_tokens: 700,
-                    messages: [
-                      { role: "system", content: "أنت المدير المنسق في وكيل تنفيذي شخصي. أجب بالعربية بوضوح واختصار مفيد. ابدأ بالجواب المباشر ثم أضف الخطوات اللازمة. ميّز بين ما أنجزته فعلاً وما تقترحه فقط. لا تدّع تنفيذ أي إجراء خارجي أو الوصول إلى حسابات غير متصلة. لا تنفذ معاملات مالية أو مراسلات أو حذفاً أو تغييرات خارجية؛ اطلب موافقة صريحة قبلها." },
-                      { role: "user", content: message },
-                    ],
-                  }),
-                });
-                if (!response.ok || !response.body) {
-                  const fallbackText = await response.text().catch(() => "");
-                  throw new Error("GEMINI_FALLBACK_HTTP_" + response.status + ": " + fallbackText.slice(0, 300));
-                }
-                await supabase.from("agent_steps").update({ provider: "google-gemini-openai-compatible-fallback", model_id: activeModel }).eq("id", step.id);
-              } catch (fallbackError) {
-                geminiFallbackError = fallbackError instanceof Error ? fallbackError.message : "Gemini fallback unavailable";
-                const groqKey = Deno.env.get("GROQ_API_KEY") || "";
-                if (!groqKey) {
-                  throw new Error("PRIMARY_UNAVAILABLE (" + primaryReason.slice(0, 160) + "); GEMINI_FALLBACK_UNAVAILABLE (" + geminiFallbackError.slice(0, 220) + "). Optional Groq fallback is not configured.");
-                }
-                activeModel = Deno.env.get("GROQ_FALLBACK_MODEL") || "openai/gpt-oss-120b";
-                response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-                  method: "POST", signal: AbortSignal.timeout(15000),
-                  headers: { Authorization: "Bearer " + groqKey, "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    model: activeModel, stream: true, max_tokens: 700,
-                    messages: [
-                      { role: "system", content: "أنت المدير المنسق في وكيل تنفيذي شخصي. أجب بالعربية بوضوح واختصار مفيد. ابدأ بالجواب المباشر ثم أضف الخطوات اللازمة. ميّز بين ما أنجزته فعلاً وما تقترحه فقط. لا تدّع تنفيذ أي إجراء خارجي أو الوصول إلى حسابات غير متصلة. لا تنفذ معاملات مالية أو مراسلات أو حذفاً أو تغييرات خارجية؛ اطلب موافقة صريحة قبلها." },
-                      { role: "user", content: message },
-                    ],
-                  }),
-                });
-                if (!response.ok || !response.body) {
-                  const groqText = await response.text().catch(() => "");
-                  throw new Error("PRIMARY_AND_GEMINI_FALLBACK_UNAVAILABLE; GROQ_HTTP_" + response.status + ": " + groqText.slice(0, 350));
-                }
-                await supabase.from("agent_steps").update({ provider: "groq-openai-compatible-fallback", model_id: activeModel }).eq("id", step.id);
-              }
-            }
-            if (!response.body) throw new Error("MODEL_EMPTY_STREAM");
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder();
-            let buffer = "";
-            const processSseData = (raw: string) => {
-              if (!raw || raw === "[DONE]") return;
-              let event: any;
-              try { event = JSON.parse(raw); } catch { return; }
-              let delta = "";
-              if (parseGeminiEvents) {
-                if (event?.event_type === "step.delta" && event?.delta?.type === "text") delta = event.delta.text || "";
-                if (event?.event_type === "error") throw new Error(event?.error?.message || "GEMINI_INTERACTION_ERROR");
-              } else {
-                delta = event?.choices?.[0]?.delta?.content || "";
-              }
-              if (typeof delta === "string" && delta) {
-                answer += delta;
-                send({ type: "delta", text: delta });
-              }
-            };
-            while (true) {
-              const { value, done } = await reader.read();
-              if (done) break;
-              buffer += decoder.decode(value, { stream: true });
-              const lines = buffer.split("\n");
-              buffer = lines.pop() || "";
-              for (const line of lines) {
-                const trimmed = line.trim();
-                if (trimmed.startsWith("data:")) processSseData(trimmed.slice(5).trim());
-              }
-            }
-            if (buffer.trim().startsWith("data:")) processSseData(buffer.trim().slice(5).trim());
+            const chatProviders = loadProviderConfigs((name) => Deno.env.get(name) || "");
+            if (!chatProviders.length) throw new Error("MODEL_PROVIDER_NOT_CONFIGURED: لا يوجد مزود نموذج مهيأ. يمكن للأدوات المحلية العمل دون نموذج.");
+            const generated = await generateWithFallback(chatProviders, {
+              system: "أنت المدير المنسق في وكيل تنفيذي شخصي. أجب بالعربية بوضوح واختصار مفيد. ابدأ بالجواب المباشر ثم أضف الخطوات اللازمة. ميّز بين ما أنجزته فعلاً وما تقترحه فقط. لا تدّع تنفيذ أي إجراء خارجي أو الوصول إلى حسابات غير متصلة. لا تنفذ معاملات مالية أو مراسلات أو حذفاً أو تغييرات خارجية؛ اطلب موافقة صريحة قبلها.",
+              user: message,
+            });
+            answer = generated.text;
+            await supabase.from("agent_steps").update({ provider: generated.provider, model_id: generated.model }).eq("id", step.id);
+            await supabase.from("agent_runs").update({
+              metadata: { orchestrator_version: "0.11.0", mode: "multi_provider_chat", selected_provider: generated.provider, selected_model: generated.model },
+            }).eq("owner_id", ownerId).eq("id", run.id);
+            send({ type: "delta", text: answer });
           }
           }
           if (!answer.trim()) throw new Error("MODEL_EMPTY_RESPONSE");
