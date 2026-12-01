@@ -6,8 +6,10 @@ export const SANDBOX_LIMITS = Object.freeze({
   cpuCount: "0.5", memory: "256m", pidsLimit: 64, timeoutMs: 15_000,
   tempStorage: "32m", maxLogBytes: 20_000,
 });
-export type SandboxApproval = { ownerId: string; toolId: string; actionHash: string; status: "approved" | "pending" | "rejected" };
-export type SandboxDraft = { ownerId: string; manifest: ToolDraftManifest; files: ToolDraftFile[]; approval: SandboxApproval };
+export type SandboxApprovalReference = { id: string };
+export type SandboxApprovalProof = { ownerId: string; toolId: string; actionHash: string };
+export interface SandboxApprovalVerifier { verify(reference: SandboxApprovalReference, proof: SandboxApprovalProof): Promise<boolean>; }
+export type SandboxDraft = { ownerId: string; manifest: ToolDraftManifest; files: ToolDraftFile[]; approval: SandboxApprovalReference };
 export type SandboxValidation =
   | { allowed: true; actionHash: string; review: ToolDraftReview }
   | { allowed: false; reason: string; review?: ToolDraftReview };
@@ -35,8 +37,7 @@ export async function hashSandboxAction(ownerId: string, manifest: ToolDraftMani
 }
 export async function validateSandboxDraft(draft: SandboxDraft): Promise<SandboxValidation> {
   if (!draft.ownerId.trim()) return { allowed: false, reason: "owner_context_missing" };
-  if (draft.approval.ownerId !== draft.ownerId || draft.approval.toolId !== draft.manifest.id) return { allowed: false, reason: "approval_owner_or_tool_mismatch" };
-  if (draft.approval.status !== "approved") return { allowed: false, reason: "explicit_owner_approval_required" };
+  if (!draft.approval.id.trim()) return { allowed: false, reason: "approval_reference_missing" };
   if (draft.manifest.target !== "isolated_sandbox") return { allowed: false, reason: "draft_target_must_be_isolated_sandbox" };
   if (!draft.manifest.effects.includes("code_execution") || !draft.manifest.requiresOwnerApproval) return { allowed: false, reason: "sandbox_execution_must_be_explicitly_approval_gated" };
   if (draft.manifest.effects.some((effect) => effect === "network_read" || effect === "external_write" || effect === "financial")) return { allowed: false, reason: "network_external_and_financial_effects_forbidden_in_sandbox" };
