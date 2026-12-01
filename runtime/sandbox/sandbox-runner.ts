@@ -20,6 +20,9 @@ export async function executeToolDraft(draft: SandboxDraft, runtime: SandboxRunt
     if (result.actionHash !== validation.actionHash || result.networkEnabled !== false || result.secretsMounted !== false || result.productionAccess !== false) {
       return { accepted: false, reason: "sandbox_runtime_invariant_violation" };
     }
+    if (result.status !== "passed" || result.exitCode !== 0) {
+      return { accepted: false, reason: "sandbox_execution_not_passed:" + result.status };
+    }
     return { accepted: true, validation: "eligible_for_isolated_review", result };
   } catch { return { accepted: false, reason: "sandbox_runtime_failed_closed" }; }
 }
