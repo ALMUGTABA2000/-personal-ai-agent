@@ -177,3 +177,72 @@ def get_default_approval_verifier(user_access_token: str | None = None):
     if not (settings.supabase_url and settings.supabase_publishable_key and token):
         return None
     return SupabaseEdgeApprovalVerifier(settings.supabase_url, settings.supabase_publishable_key, token)
+
+
+@dataclass(frozen=True)
+class RequestedAction:
+    approval_id: str
+    action_hash: str
+    expires_at: str
+    reused: bool = False
+
+
+class SupabaseEdgeApprovalRequester:
+    """Create an owner-bound pending approval through the authenticated Edge Function."""
+    def __init__(self, supabase_url: str, publishable_key: str, access_token: str, timeout: float = 15.0):
+        self.supabase_url = supabase_url.rstrip("/")
+        self.publishable_key = publishable_key.strip()
+        self.access_token = access_token.strip()
+        self.timeout = timeout
+
+    def __call__(self, action_spec: dict[str, Any]) -> RequestedAction:
+        if not (self.supabase_url and self.publishable_key and self.access_token):
+            raise PermissionError("approval request blocked: authenticated Supabase session unavailable")
+        expected_hash = canonical_action_hash(action_spec)
+        response = httpx.post(
+            self.supabase_url + "/functions/v1/agent-approval-request",
+            headers={
+                "Authorization": "Bearer " + self.access_token,
+                "apikey": self.publishable_key,
+                "Content-Type": "application/json",
+            },
+            json={
+                "runId": action_spec["runId"],
+                "actionType": action_spec["actionType"],
+                "riskLevel": action_spec["riskLevel"],
+                "description": action_spec["description"],
+                "payload": action_spec["payload"],
+            },
+            timeout=self.timeout,
+        )
+        if response.status_code not in (200, 201):
+            raise PermissionError("approval request rejected by authenticated server")
+        try:
+            result = response.json()
+        except Exception as exc:
+            raise PermissionError("approval request returned an invalid response") from exc
+        if (
+            not isinstance(result, dict)
+            or not isinstance(result.get("approvalId"), str)
+            or not result.get("approvalId")
+            or result.get("status") != "pending"
+            or result.get("actionHash") != expected_hash
+            or not isinstance(result.get("expiresAt"), str)
+        ):
+            raise PermissionError("approval request response did not match the exact action")
+        return RequestedAction(
+            approval_id=result["approvalId"],
+            action_hash=result["actionHash"],
+            expires_at=result["expiresAt"],
+            reused=result.get("reused") is True,
+        )
+
+
+def get_default_approval_requester(user_access_token: str | None = None):
+    """Build a requester from the current request's user session; never use a static token."""
+    from app.config import get_settings
+    settings = get_settings()
+    token = (user_access_token or "").strip()
+    if not (settings.supabase_url and settings.supabase_publishable_key and token):
+        return None
+    return SupabaseEdgeApprovalRequester(settings.supabase_url, settings.supabase_publishable_key, token)
