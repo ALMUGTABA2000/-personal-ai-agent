@@ -10,11 +10,18 @@ create index if not exists approvals_owner_action_hash_idx
 comment on column public.approvals.action_hash is
   'SHA-256 digest of the immutable action specification; legacy NULL rows are not executable.';
 
+-- The production schema historically allowed pending/approved/rejected/expired/cancelled.
+-- Add revoked as a supported terminal state for the exact-action approval contract.
+alter table public.approvals
+  drop constraint if exists approvals_status_check;
+alter table public.approvals
+  add constraint approvals_status_check
+  check (status = any (array['pending','approved','rejected','revoked','expired','cancelled']::text[]));
+
 -- Approval requests and their action hashes are server-authored. Authenticated
 -- owners may only decide an existing request; they cannot insert a forged row
 -- or rewrite the immutable action digest after it has been reviewed.
--- Revoke both table-level AND any legacy column-level grants. A table-level
--- REVOKE alone does not remove separately granted column privileges.
+-- Revoke both table-level AND any legacy column-level grants.
 revoke insert, update on public.approvals from anon, authenticated;
 revoke insert (
   id, owner_id, run_id, action_type, risk_level, description, payload,
@@ -30,10 +37,8 @@ revoke update (
 drop policy if exists approvals_insert_own on public.approvals;
 grant update (status, decision_note) on public.approvals to authenticated;
 
-
 -- Enforce one-way approval decisions and keep the reviewed action immutable.
--- Owners may decide a pending request, and may revoke an approved request;
--- they cannot re-approve rejected/revoked requests or rewrite the action later.
+-- Preserve the table's existing terminal statuses and add explicit revocation.
 create or replace function public.enforce_approval_decision_transition()
 returns trigger
 language plpgsql
@@ -56,8 +61,8 @@ begin
 
   if new.status is distinct from old.status then
     if not (
-      (old.status = 'pending' and new.status in ('approved', 'rejected', 'revoked'))
-      or (old.status = 'approved' and new.status = 'revoked')
+      (old.status = 'pending' and new.status in ('approved', 'rejected', 'revoked', 'expired', 'cancelled'))
+      or (old.status = 'approved' and new.status in ('revoked', 'cancelled'))
     ) then
       raise exception 'invalid_approval_status_transition' using errcode = '42501';
     end if;
