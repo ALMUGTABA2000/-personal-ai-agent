@@ -1,24 +1,136 @@
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 import hashlib
 import json
+import math
+from decimal import Decimal
+
 
 @dataclass(frozen=True)
 class ApprovedAction:
     approval_id: str
     action_hash: str
 
+
 class ApprovalVerifier(Protocol):
-    def __call__(self, approval: ApprovedAction, expected_hash: str) -> bool: ...
+    """Trusted server-side verifier; must query Supabase by approval id AND owner id."""
+    def __call__(self, approval: ApprovedAction, expected_hash: str, owner_id: str) -> bool: ...
 
-def canonical_action_hash(action: dict) -> str:
-    raw = json.dumps(action, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
-    return hashlib.sha256(raw).hexdigest()
 
-def require_approval(action: dict, approval: ApprovedAction | None, verifier: ApprovalVerifier | None) -> str:
-    expected = canonical_action_hash(action)
+def _number_json(value: int | float) -> str:
+    if isinstance(value, bool):
+        raise TypeError("boolean is not a number here")
+    if isinstance(value, int):
+        if abs(value) > 9_007_199_254_740_991:
+            raise ValueError("integer exceeds JavaScript safe integer range")
+        return str(value)
+    if not math.isfinite(value):
+        raise ValueError("non-finite numbers are not valid action values")
+    if value == 0:
+        return "0"
+    raw = repr(value).lower()
+    magnitude = abs(value)
+    if 1e-6 <= magnitude < 1e21:
+        fixed = format(Decimal(raw), "f")
+        if "." in fixed:
+            fixed = fixed.rstrip("0").rstrip(".")
+        return fixed
+    if "e" not in raw:
+        mantissa, exponent = raw, 0
+    else:
+        mantissa, exp = raw.split("e", 1)
+        exponent = int(exp)
+    mantissa = mantissa.rstrip("0").rstrip(".") if "." in mantissa else mantissa
+    sign = "+" if exponent >= 0 else ""
+    return f"{mantissa}e{sign}{exponent}"
+
+
+def _canonical_json(value: Any, depth: int = 0, budget: list[int] | None = None) -> str:
+    if budget is None:
+        budget = [0]
+    budget[0] += 1
+    if budget[0] > 4096 or depth > 32:
+        raise ValueError("action specification exceeds complexity limits")
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return _number_json(value)
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    if isinstance(value, list):
+        return "[" + ",".join(_canonical_json(item, depth + 1, budget) for item in value) + "]"
+    if isinstance(value, dict):
+        if not all(isinstance(key, str) for key in value):
+            raise ValueError("action object keys must be strings")
+        return "{" + ",".join(
+            json.dumps(key, ensure_ascii=False) + ":" + _canonical_json(value[key], depth + 1, budget)
+            for key in sorted(value)
+        ) + "}"
+    raise ValueError("unsupported action value")
+
+
+def canonical_action_hash(action: dict[str, Any]) -> str:
+    """Match Supabase action-hash.ts: hash the complete owner/run/action envelope."""
+    required = ("ownerId", "runId", "actionType", "riskLevel", "description", "payload")
+    if not isinstance(action, dict) or any(key not in action for key in required):
+        raise ValueError("complete exact-action context is required")
+    if not isinstance(action["ownerId"], str) or not action["ownerId"].strip():
+        raise ValueError("ownerId is required")
+    if not isinstance(action["runId"], str) or not action["runId"].strip():
+        raise ValueError("runId is required")
+    if not isinstance(action["actionType"], str) or not 1 <= len(action["actionType"].strip()) <= 100:
+        raise ValueError("invalid actionType")
+    if action["riskLevel"] not in ("high", "critical"):
+        raise ValueError("invalid riskLevel")
+    if not isinstance(action["description"], str) or not 1 <= len(action["description"].strip()) <= 1000:
+        raise ValueError("invalid description")
+    if not isinstance(action["payload"], dict):
+        raise ValueError("payload must be an object")
+    normalized = {
+        "schemaVersion": 1,
+        "ownerId": action["ownerId"],
+        "runId": action["runId"],
+        "actionType": action["actionType"],
+        "riskLevel": action["riskLevel"],
+        "description": action["description"],
+        "payload": action["payload"],
+    }
+    canonical = _canonical_json(normalized)
+    if len(canonical.encode("utf-8")) > 16_384:
+        raise ValueError("action specification is too large")
+    return "sha256:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def build_action_spec(context: dict[str, Any] | None, action_type: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """Bind a real operation to the exact payload that the user reviewed."""
+    if not isinstance(context, dict):
+        raise PermissionError("external action blocked: exact approval context unavailable")
+    owner_id = context.get("owner_id")
+    run_id = context.get("run_id")
+    risk_level = context.get("risk_level", "high")
+    description = context.get("description")
+    if context.get("action_type") != action_type or context.get("payload") != payload:
+        raise PermissionError("approval does not describe the exact operation being requested")
+    spec = {
+        "ownerId": owner_id,
+        "runId": run_id,
+        "actionType": action_type,
+        "riskLevel": risk_level,
+        "description": description,
+        "payload": payload,
+    }
+    # Validate before the verifier is invoked.
+    canonical_action_hash(spec)
+    return spec
+
+
+def require_approval(action_spec: dict[str, Any], approval: ApprovedAction | None, verifier: ApprovalVerifier | None) -> str:
+    expected = canonical_action_hash(action_spec)
+    owner_id = action_spec["ownerId"]
     if approval is None or verifier is None:
         raise PermissionError("external action blocked: verified owner approval unavailable")
-    if approval.action_hash != expected or not verifier(approval, expected):
+    if approval.action_hash != expected or not verifier(approval, expected, owner_id):
         raise PermissionError("approval expired, invalid, or bound to different content")
     return expected
