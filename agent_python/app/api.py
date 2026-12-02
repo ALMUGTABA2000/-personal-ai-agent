@@ -212,3 +212,23 @@ async def request_approval(
         "reused": result.reused,
         "executed": False,
     }
+
+
+# Serve the existing Arabic PWA from the same Railway origin when bundled in Docker.
+# API routes above retain precedence; unknown paths fall through to the static app.
+from pathlib import Path
+from fastapi.staticfiles import StaticFiles
+
+_web_dir = Path(os.getenv("WEB_DIR", "/app/web"))
+if _web_dir.is_dir():
+    app.mount("/", StaticFiles(directory=str(_web_dir), html=True), name="web")
+else:
+    @app.get("/", include_in_schema=False)
+    async def service_info() -> dict[str, str]:
+        return {
+            "service": "ktus-python-agent",
+            "status": "ok",
+            "ui": "not bundled in this runtime",
+            "health": "/health",
+            "readiness": "/ready",
+        }
