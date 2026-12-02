@@ -7,9 +7,9 @@ from app.tools.approval import require_approval, build_action_spec, get_default_
 
 class GitHubWriter:
     def __init__(self, verifier=None):
-        self.verifier = verifier if verifier is not None else get_default_approval_verifier()
+        self.verifier = verifier
 
-    def create_branch_file_pr(self, path: str, content: str, message: str, approval=None, approval_context=None) -> dict:
+    def create_branch_file_pr(self, path: str, content: str, message: str, approval=None, approval_context=None, user_access_token: str | None = None) -> dict:
         s = get_settings()
         if not s.github_token or not s.github_repository:
             raise RuntimeError("GitHub integration not configured")
@@ -18,7 +18,8 @@ class GitHubWriter:
         digest = hashlib.sha256(content.encode()).hexdigest()
         payload = {"repository": s.github_repository, "base": s.github_base_branch, "path": path, "content_sha256": digest, "message": message}
         action = build_action_spec(approval_context, "github_create_file_pr", payload)
-        require_approval(action, approval, self.verifier)
+        verifier = self.verifier if self.verifier is not None else get_default_approval_verifier(user_access_token)
+        require_approval(action, approval, verifier)
         owner, repo = s.github_repository.split("/", 1)
         api = "https://api.github.com"
         headers = {"Authorization": f"Bearer {s.github_token}", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
