@@ -13,8 +13,8 @@ class ApprovedAction:
 
 
 class ApprovalVerifier(Protocol):
-    """Trusted server-side verifier; must query Supabase by approval id AND owner id."""
-    def __call__(self, approval: ApprovedAction, expected_hash: str, owner_id: str) -> bool: ...
+    """Trusted verifier endpoint; the server recomputes the digest and checks owner scope."""
+    def __call__(self, approval: ApprovedAction, action_spec: dict[str, Any], owner_id: str) -> bool: ...
 
 
 def _number_json(value: int | float) -> str:
@@ -131,6 +131,38 @@ def require_approval(action_spec: dict[str, Any], approval: ApprovedAction | Non
     owner_id = action_spec["ownerId"]
     if approval is None or verifier is None:
         raise PermissionError("external action blocked: verified owner approval unavailable")
-    if approval.action_hash != expected or not verifier(approval, expected, owner_id):
+    if approval.action_hash != expected or not verifier(approval, action_spec, owner_id):
         raise PermissionError("approval expired, invalid, or bound to different content")
     return expected
+
+
+class SupabaseEdgeApprovalVerifier:
+    """Calls the authenticated read-only Edge Function; never holds a service-role key."""
+    def __init__(self, supabase_url: str, publishable_key: str, access_token: str, timeout: float = 15.0):
+        self.supabase_url = supabase_url.rstrip("/")
+        self.publishable_key = publishable_key.strip()
+        self.access_token = access_token.strip()
+        self.timeout = timeout
+
+    def __call__(self, approval: ApprovedAction, action_spec: dict[str, Any], owner_id: str) -> bool:
+        if not (self.supabase_url and self.publishable_key and self.access_token):
+            return False
+        if action_spec.get("ownerId") != owner_id:
+            return False
+        try:
+            response = __import__("httpx").post(
+                self.supabase_url + "/functions/v1/agent-approval-verifier",
+                headers={
+                    "Authorization": "Bearer " + self.access_token,
+                    "apikey": self.publishable_key,
+                    "Content-Type": "application/json",
+                },
+                json={"approvalId": approval.approval_id, "action": action_spec},
+                timeout=self.timeout,
+            )
+            if response.status_code != 200:
+                return False
+            result = response.json()
+            return result.get("allowed") is True and result.get("actionHash") == canonical_action_hash(action_spec)
+        except Exception:
+            return False
