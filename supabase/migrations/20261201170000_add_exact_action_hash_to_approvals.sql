@@ -48,15 +48,12 @@ begin
       raise exception 'invalid_approval_status_transition' using errcode = '42501';
     end if;
 
-    if new.decided_at is null
-       or new.decided_at < old.requested_at
-       or new.decided_at > now() then
-      raise exception 'invalid_approval_decision_timestamp' using errcode = '22007';
-    end if;
+    -- Never trust a browser-supplied decision timestamp; use database time.
+    new.decided_at := statement_timestamp();
 
     if new.status = 'approved'
        and (old.action_hash is null or old.action_hash = ''
-            or old.expires_at is null or old.expires_at <= now()) then
+            or old.expires_at is null or old.expires_at <= statement_timestamp()) then
       raise exception 'approval_action_missing_or_expired' using errcode = '42501';
     end if;
   elsif old.status <> 'pending' then
