@@ -169,14 +169,11 @@ class SupabaseEdgeApprovalVerifier:
             return False
 
 
-def get_default_approval_verifier():
-    """Return a user-session verifier only when all non-service-role settings exist."""
+def get_default_approval_verifier(user_access_token: str | None = None):
+    """Build a verifier from the current request's user session, never a static server token."""
     from app.config import get_settings
     settings = get_settings()
-    if not (settings.supabase_url and settings.supabase_publishable_key and settings.supabase_access_token):
+    token = (user_access_token or "").strip()
+    if not (settings.supabase_url and settings.supabase_publishable_key and token):
         return None
-    return SupabaseEdgeApprovalVerifier(
-        settings.supabase_url,
-        settings.supabase_publishable_key,
-        settings.supabase_access_token,
-    )
+    return SupabaseEdgeApprovalVerifier(settings.supabase_url, settings.supabase_publishable_key, token)
