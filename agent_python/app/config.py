@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     ktus_contact_email: str = "ktus.business@gmail.com"
     sales_auto_send: bool = False
     allow_cloud_for_sensitive_data: bool = False
+    supabase_url: str = ""
+    supabase_publishable_key: str = ""
+    supabase_access_token: str = ""
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
     @property
     def providers(self):
