@@ -64,3 +64,20 @@ Deno.test("oversized and excessively nested action payloads are rejected", async
     payload: { nested },
   }));
 });
+
+Deno.test("Python cross-runtime canonicalization fixture remains stable", async () => {
+  const digest = await createExactActionHash({
+    ownerId: "owner-1",
+    runId: "run-1",
+    actionType: "send_email",
+    riskLevel: "high",
+    description: "Send the reviewed message to the selected recipient",
+    payload: {
+      from: "sender@example.com",
+      to: ["a@example.com"],
+      subject: "Offer",
+      text: "approved",
+    },
+  });
+  assertEquals(digest, "sha256:7babffcf2abbdcb0d93a03bd64bc4bda73c58654ca0d023bf68f63e18986ff77");
+});
