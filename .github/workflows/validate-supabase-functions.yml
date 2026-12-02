@@ -62,6 +62,8 @@ jobs:
         run: deno check supabase/functions/agent-orchestrator/index.ts
       - name: Type-check authenticated approval verifier
         run: deno check supabase/functions/agent-approval-verifier/index.ts
+      - name: Type-check authenticated approval request endpoint
+        run: deno check supabase/functions/agent-approval-request/index.ts
       - name: Type-check queue worker
         run: deno check supabase/functions/agent-queue-worker/index.ts
       - name: Type-check KTUS bridge
