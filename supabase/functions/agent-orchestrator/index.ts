@@ -1,4 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { loadProviderConfigs, generateWithFallback, isLikelySensitiveContent } from "../_shared/model-provider-runtime.ts";
+import { createStoredActionApproval } from "../_shared/approval-service.ts";
 const allowedOrigin = "https://almugtaba2000.github.io";
 const corsHeaders = {
   "Access-Control-Allow-Origin": allowedOrigin,
@@ -23,6 +25,10 @@ Deno.serve(async (req: Request) => {
     global: { headers: { Authorization: "Bearer " + token } },
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+  const adminSupabase = serviceRoleKey ? createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  }) : null;
   const { data: userData, error: userError } = await supabase.auth.getUser(token);
   if (userError || !userData.user) return json({ error: "UNAUTHENTICATED", detail: "تعذر التحقق من جلسة الدخول. سجّل الخروج ثم الدخول مجدداً." }, 401);
   const ownerId = userData.user.id;
@@ -30,20 +36,18 @@ Deno.serve(async (req: Request) => {
   try { body = await req.json(); } catch { return json({ error: "INVALID_JSON" }, 400); }
   const message = typeof body.message === "string" ? body.message.trim() : "";
   if (!message || message.length > 10000) return json({ error: "MESSAGE_REQUIRED", detail: "اكتب طلباً من 1 إلى 10000 حرف." }, 400);
-  const apiKey = Deno.env.get("LLM_API_KEY") || "";
-  let baseUrl = Deno.env.get("LLM_BASE_URL") || "";
-  while (baseUrl.endsWith("/")) baseUrl = baseUrl.slice(0, -1);
-  const model = Deno.env.get("LLM_MODEL") || "";
+  const providerConfigs = loadProviderConfigs((name) => Deno.env.get(name) || "");
+  const configuredProviders = providerConfigs.map((config) => config.provider);
   const { data: run, error: runError } = await supabase.from("agent_runs").insert({
     owner_id: ownerId, run_type: "user_request", status: "running",
     input: { message }, started_at: new Date().toISOString(),
-    metadata: { orchestrator_version: "0.9.0", mode: "limited_team", provider_api: "gemini_interactions_with_fallbacks" },
+    metadata: { orchestrator_version: "0.12.0", mode: "limited_team", provider_api: "multi_provider_runtime", configured_providers: configuredProviders },
   }).select("id").single();
   if (runError || !run) return json({ error: "RUN_CREATE_FAILED", detail: runError?.message }, 500);
   const started = Date.now();
   const { data: step, error: stepError } = await supabase.from("agent_steps").insert({
     owner_id: ownerId, run_id: run.id, step_number: 1, role: "coordinator",
-    provider: baseUrl.includes("generativelanguage.googleapis.com") ? "google-gemini-interactions" : "openai-compatible", model_id: model, status: "running",
+    provider: "multi-provider-runtime", model_id: "provider-fallback-v1", status: "running",
     instruction: "تنسيق طلب المستخدم وتقديم استجابة عملية باللغة العربية.",
   }).select("id").single();
   if (stepError || !step) {
@@ -78,8 +82,6 @@ Deno.serve(async (req: Request) => {
               supabase.from("agent_model_routes").select("role,provider,model_id,enabled,priority").eq("owner_id", ownerId).order("priority", { ascending: true }).limit(30)
             ]);
             for (const result of [projectCount, taskCount, memoryCount, recentRuns, failedRuns24h, skills, integrations, pendingApprovals, modelRoutes]) if (result.error) throw result.error;
-            const providerHost = baseUrl ? (() => { try { return new URL(baseUrl).hostname; } catch { return "عنوان غير صالح"; } })() : "غير مضبوط";
-            const providerName = !baseUrl ? "غير محدد" : baseUrl.includes("generativelanguage.googleapis.com") ? "Google Gemini" : providerHost;
             const skillRows = skills.data || [];
             const integrationRows = integrations.data || [];
             const approvalRows = pendingApprovals.data || [];
@@ -96,11 +98,8 @@ Deno.serve(async (req: Request) => {
               "• المصادقة: تم التحقق من جلسة المستخدم.",
               "• محرك الأدوات المحلي: متاح.",
               "• الطلبات المركبة: مشروع + 1 إلى 8 مهام، مع التحقق من الربط.",
-              "• مزود النموذج: " + providerName,
-              "• LLM_API_KEY: " + (apiKey ? "موجود (لم يتم اختبار الاستجابة)" : "غير مضبوط"),
-              "• LLM_BASE_URL: " + (baseUrl ? "موجود" : "غير مضبوط"),
-              "• LLM_MODEL: " + (model ? "موجود" : "غير مضبوط"),
-              "• Groq fallback: " + (Deno.env.get("GROQ_API_KEY") ? "مفتاحه موجود (غير مختبر)" : "غير مضبوط"),
+              "• مزودو النماذج المهيأون: " + (configuredProviders.length ? configuredProviders.join("، ") : "لا يوجد مزود مهيأ"),
+              "• حالة الاتصال الفعلية: لم يُجرَ اختبار حي للمزودين في فحص الحالة؛ وجود الإعداد لا يثبت الاستجابة.",
               "• مسارات النماذج المفعلة في قاعدة البيانات: " + enabledRoutes.length,
               "• المهارات: " + skillRows.length + " إجمالاً؛ " + skillRows.filter((x: any) => x.status === "active").length + " نشطة؛ " + skillRows.filter((x: any) => x.status === "draft").length + " مسودات.",
               "• التكاملات: " + integrationRows.length + " مسجلة؛ لا تُعرض أي رموز أو مراجع أسرار.",
@@ -279,7 +278,7 @@ Deno.serve(async (req: Request) => {
         };
 
         const planAndExecute = async () => {
-          if (!apiKey || !baseUrl || !model || !baseUrl.startsWith("https://")) return null;
+          if (!providerConfigs.length) return null;
           const prompt = [
             "أنت مخطط أدوات لوكيل تنفيذي. أخرج JSON فقط بالشكل:",
             '{"steps":[{"tool":"create_project|create_task|list_projects|list_tasks|complete_task|save_memory|list_memories|list_prospects|create_prospect|update_prospect|ktus_repo_status|ktus_list_branches|ktus_read_file","args":{}}],"approvals":[{"action_type":"...","risk_level":"high|critical","description":"...","payload":{}}],"final_response":"..."}',
@@ -291,42 +290,20 @@ Deno.serve(async (req: Request) => {
             "لا تكتب markdown أو نصاً خارج JSON."
           ].join("\n");
           try {
-            let parsedPlan: any = null;
-            let plannerModel = model;
-            const plannerCandidates = [model];
-            if (baseUrl.includes("generativelanguage.googleapis.com")) {
-              const fallbackModel = Deno.env.get("LLM_FALLBACK_MODEL") || "gemini-3.5-flash-lite";
-              if (fallbackModel && fallbackModel !== model) plannerCandidates.push(fallbackModel);
-            }
-            let plannerFailure = "";
-            for (const candidate of plannerCandidates) {
-              try {
-                const response = await fetch(baseUrl + "/chat/completions", {
-                  method: "POST", signal: AbortSignal.timeout(22000),
-                  headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
-                  body: JSON.stringify({ model: candidate, stream: false, temperature: 0, response_format: { type: "json_object" }, messages: [{ role: "system", content: prompt }, { role: "user", content: message }] })
-                });
-                if (!response.ok) {
-                  const errorText = await response.text().catch(() => "");
-                  throw new Error("PLANNER_HTTP_" + response.status + ": " + errorText.slice(0, 350));
-                }
-                const result = await response.json();
-                const content = result && result.choices && result.choices[0] && result.choices[0].message && result.choices[0].message.content;
-                if (typeof content !== "string") throw new Error("PLANNER_EMPTY_OR_NON_TEXT_RESPONSE");
-                parsedPlan = JSON.parse(content.trim());
-                plannerModel = candidate;
-                break;
-              } catch (attemptError) {
-                plannerFailure = attemptError instanceof Error ? attemptError.message : "خطأ غير معروف في مخطط التنفيذ.";
-                console.warn("plan-and-execute model attempt failed", { model: candidate, error: plannerFailure.slice(0, 250) });
-              }
-            }
-            if (!parsedPlan) throw new Error("PLANNER_UNAVAILABLE: " + plannerFailure.slice(0, 300));
+            const generatedPlan = await generateWithFallback(providerConfigs, { system: prompt, user: message, json: true, sensitiveData: isLikelySensitiveContent(message), allowCloudForSensitiveData: Deno.env.get("ALLOW_CLOUD_FOR_SENSITIVE_DATA") === "true" });
+            const parsedPlan: any = JSON.parse(generatedPlan.text);
+            const plannerModel = generatedPlan.model;
+            const plannerProvider = generatedPlan.provider;
+            if (!parsedPlan || typeof parsedPlan !== "object") throw new Error("PLANNER_INVALID_JSON_OBJECT");
             const plan = parsedPlan;
             const allowed = ["create_project","create_task","list_projects","list_tasks","complete_task","save_memory","list_memories","list_prospects","create_prospect","update_prospect","ktus_repo_status","ktus_list_branches","ktus_read_file"];
-            if (!Array.isArray(plan.steps) || plan.steps.length > 8 || !Array.isArray(plan.approvals || [])) throw new Error("PLANNER_INVALID_PLAN_SHAPE");
+            if (!Array.isArray(plan.steps) || plan.steps.length > 8 ||
+                !Array.isArray(plan.approvals || []) || (plan.approvals || []).length > 8 ||
+                (plan.approvals || []).some((approval: any) => !approval || typeof approval !== "object" || Array.isArray(approval))) {
+              throw new Error("PLANNER_INVALID_PLAN_SHAPE");
+            }
             if (plan.steps.some((item: any) => !item || !allowed.includes(item.tool) || !item.args || typeof item.args !== "object" || Array.isArray(item.args))) throw new Error("PLANNER_UNSAFE_OR_INVALID_TOOL_STEP");
-            await supabase.from("agent_runs").update({ selected_plan: plan, metadata: { orchestrator_version: "0.9.0", mode: "plan_and_execute", planner_model: plannerModel } }).eq("owner_id", ownerId).eq("id", run.id);
+            await supabase.from("agent_runs").update({ selected_plan: plan, metadata: { orchestrator_version: "0.10.0", mode: "plan_and_execute", planner_model: plannerModel, planner_provider: plannerProvider } }).eq("owner_id", ownerId).eq("id", run.id);
             const results = [];
             let stepNumber = 2;
             for (const item of plan.steps) {
@@ -497,16 +474,18 @@ Deno.serve(async (req: Request) => {
               }
             }
             for (const approval of (plan.approvals || [])) {
-              const { data, error } = await supabase.from("approvals").insert({
-                owner_id: ownerId, run_id: run.id,
-                action_type: typeof approval.action_type === "string" ? approval.action_type.slice(0,100) : "external_action",
-                risk_level: approval.risk_level === "critical" ? "critical" : "high",
-                description: typeof approval.description === "string" ? approval.description.slice(0,1000) : "إجراء خارجي يحتاج موافقتك.",
-                payload: approval.payload && typeof approval.payload === "object" ? approval.payload : {},
-                status: "pending", expires_at: new Date(Date.now() + 604800000).toISOString()
-              }).select("id").single();
-              if (error) throw error;
-              results.push("بانتظار موافقتك على إجراء حساس. رقم الطلب: " + data.id);
+              if (!adminSupabase) throw new Error("APPROVAL_SERVER_CONFIG_MISSING");
+              const actionType = typeof approval.action_type === "string" ? approval.action_type.trim().slice(0,100) : "external_action";
+              const riskLevel = approval.risk_level === "critical" ? "critical" : "high";
+              const description = typeof approval.description === "string" ? approval.description.trim().slice(0,1000) : "إجراء خارجي يحتاج موافقتك.";
+              const payload = approval.payload && typeof approval.payload === "object" && !Array.isArray(approval.payload)
+                ? approval.payload as Record<string, unknown> : {};
+              const created = await createStoredActionApproval(adminSupabase, {
+                ownerId, runId: run.id, actionType, riskLevel, description, payload,
+                expiresAt: new Date(Date.now() + 604800000).toISOString(),
+              });
+              if (!created.ok) throw new Error("APPROVAL_CREATE_" + created.reason);
+              results.push("بانتظار موافقتك على إجراء حساس. رقم الطلب: " + created.approvalId);
             }
             if (!plan.steps.length && !results.length) return plan.final_response || "أحتاج توضيحاً إضافياً قبل التنفيذ.";
             return [plan.final_response, ...results].filter(x => typeof x === "string" && x.trim()).join("\n");
@@ -555,125 +534,20 @@ Deno.serve(async (req: Request) => {
             await supabase.from("agent_steps").update({ provider: "local-instant", model_id: "local-rule-v1" }).eq("id", step.id);
             await supabase.from("agent_runs").update({ metadata: { orchestrator_version: "0.9.0", mode: "local_instant", provider_api: "local_rule" } }).eq("id", run.id);
           } else {
-            if (!apiKey || !baseUrl || !model) throw new Error("MODEL_PROVIDER_NOT_CONFIGURED: إعداد مزود النموذج غير مكتمل على الخادم. الأدوات المحلية ما زالت تعمل دون نموذج.");
-            if (!baseUrl.startsWith("https://")) throw new Error("INVALID_PROVIDER_URL");
-            const isGemini = baseUrl.includes("generativelanguage.googleapis.com");
-            const requestUrl = isGemini
-              ? "https://generativelanguage.googleapis.com/v1beta/interactions"
-              : baseUrl + "/chat/completions";
-            const requestHeaders: Record<string, string> = isGemini
-              ? { "x-goog-api-key": apiKey, "Content-Type": "application/json" }
-              : { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" };
-            const requestBody = isGemini
-              ? {
-                  model,
-                  input: "أنت المدير المنسق في وكيل تنفيذي شخصي. أجب بالعربية بوضوح واختصار مفيد. ابدأ بالجواب المباشر ثم أضف الخطوات اللازمة. ميّز بين ما أنجزته فعلاً وما تقترحه فقط. لا تدّع تنفيذ أي إجراء خارجي أو الوصول إلى حسابات غير متصلة. لا تنفذ معاملات مالية أو مراسلات أو حذفاً أو تغييرات خارجية؛ اطلب موافقة صريحة قبلها.\n\nطلب المستخدم: " + message,
-                  stream: true,
-                  generation_config: { thinking_level: "low" },
-                }
-              : {
-                  model, stream: true, max_tokens: 700,
-                  messages: [
-                    { role: "system", content: "أنت المدير المنسق في وكيل تنفيذي شخصي. أجب بالعربية بوضوح واختصار مفيد. ميّز بين ما أنجزته فعلاً وما تقترحه فقط. لا تدّع تنفيذ إجراء خارجي. اطلب موافقة قبل الإجراءات الحساسة." },
-                    { role: "user", content: message },
-                  ],
-                };
-            console.log("agent-orchestrator: provider request", { model, provider: isGemini ? "gemini-interactions" : "openai-compatible", run_id: run.id });
-            let response: Response;
-            let parseGeminiEvents = isGemini;
-            let activeModel = model;
-            try {
-              response = await fetch(requestUrl, {
-                method: "POST",
-                signal: AbortSignal.timeout(12000),
-                headers: requestHeaders,
-                body: JSON.stringify(requestBody),
-              });
-              if (!response.ok || !response.body) {
-                const errText = await response.text().catch(() => "");
-                throw new Error("PRIMARY_MODEL_HTTP_" + response.status + ": " + errText.slice(0, 400));
-              }
-            } catch (primaryError) {
-              if (!isGemini) throw primaryError;
-              const primaryReason = primaryError instanceof Error ? primaryError.message : "primary model unavailable";
-              activeModel = Deno.env.get("LLM_FALLBACK_MODEL") || "gemini-3.5-flash-lite";
-              parseGeminiEvents = false;
-              console.warn("agent-orchestrator: switching to Gemini fallback", { run_id: run.id, fallback_model: activeModel, primary_error: primaryReason.slice(0, 300) });
-              let geminiFallbackError = "";
-              try {
-                response = await fetch(baseUrl + "/chat/completions", {
-                  method: "POST", signal: AbortSignal.timeout(18000),
-                  headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    model: activeModel, stream: true, max_tokens: 700,
-                    messages: [
-                      { role: "system", content: "أنت المدير المنسق في وكيل تنفيذي شخصي. أجب بالعربية بوضوح واختصار مفيد. ابدأ بالجواب المباشر ثم أضف الخطوات اللازمة. ميّز بين ما أنجزته فعلاً وما تقترحه فقط. لا تدّع تنفيذ أي إجراء خارجي أو الوصول إلى حسابات غير متصلة. لا تنفذ معاملات مالية أو مراسلات أو حذفاً أو تغييرات خارجية؛ اطلب موافقة صريحة قبلها." },
-                      { role: "user", content: message },
-                    ],
-                  }),
-                });
-                if (!response.ok || !response.body) {
-                  const fallbackText = await response.text().catch(() => "");
-                  throw new Error("GEMINI_FALLBACK_HTTP_" + response.status + ": " + fallbackText.slice(0, 300));
-                }
-                await supabase.from("agent_steps").update({ provider: "google-gemini-openai-compatible-fallback", model_id: activeModel }).eq("id", step.id);
-              } catch (fallbackError) {
-                geminiFallbackError = fallbackError instanceof Error ? fallbackError.message : "Gemini fallback unavailable";
-                const groqKey = Deno.env.get("GROQ_API_KEY") || "";
-                if (!groqKey) {
-                  throw new Error("PRIMARY_UNAVAILABLE (" + primaryReason.slice(0, 160) + "); GEMINI_FALLBACK_UNAVAILABLE (" + geminiFallbackError.slice(0, 220) + "). Optional Groq fallback is not configured.");
-                }
-                activeModel = Deno.env.get("GROQ_FALLBACK_MODEL") || "openai/gpt-oss-120b";
-                response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-                  method: "POST", signal: AbortSignal.timeout(15000),
-                  headers: { Authorization: "Bearer " + groqKey, "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    model: activeModel, stream: true, max_tokens: 700,
-                    messages: [
-                      { role: "system", content: "أنت المدير المنسق في وكيل تنفيذي شخصي. أجب بالعربية بوضوح واختصار مفيد. ابدأ بالجواب المباشر ثم أضف الخطوات اللازمة. ميّز بين ما أنجزته فعلاً وما تقترحه فقط. لا تدّع تنفيذ أي إجراء خارجي أو الوصول إلى حسابات غير متصلة. لا تنفذ معاملات مالية أو مراسلات أو حذفاً أو تغييرات خارجية؛ اطلب موافقة صريحة قبلها." },
-                      { role: "user", content: message },
-                    ],
-                  }),
-                });
-                if (!response.ok || !response.body) {
-                  const groqText = await response.text().catch(() => "");
-                  throw new Error("PRIMARY_AND_GEMINI_FALLBACK_UNAVAILABLE; GROQ_HTTP_" + response.status + ": " + groqText.slice(0, 350));
-                }
-                await supabase.from("agent_steps").update({ provider: "groq-openai-compatible-fallback", model_id: activeModel }).eq("id", step.id);
-              }
-            }
-            if (!response.body) throw new Error("MODEL_EMPTY_STREAM");
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder();
-            let buffer = "";
-            const processSseData = (raw: string) => {
-              if (!raw || raw === "[DONE]") return;
-              let event: any;
-              try { event = JSON.parse(raw); } catch { return; }
-              let delta = "";
-              if (parseGeminiEvents) {
-                if (event?.event_type === "step.delta" && event?.delta?.type === "text") delta = event.delta.text || "";
-                if (event?.event_type === "error") throw new Error(event?.error?.message || "GEMINI_INTERACTION_ERROR");
-              } else {
-                delta = event?.choices?.[0]?.delta?.content || "";
-              }
-              if (typeof delta === "string" && delta) {
-                answer += delta;
-                send({ type: "delta", text: delta });
-              }
-            };
-            while (true) {
-              const { value, done } = await reader.read();
-              if (done) break;
-              buffer += decoder.decode(value, { stream: true });
-              const lines = buffer.split("\n");
-              buffer = lines.pop() || "";
-              for (const line of lines) {
-                const trimmed = line.trim();
-                if (trimmed.startsWith("data:")) processSseData(trimmed.slice(5).trim());
-              }
-            }
-            if (buffer.trim().startsWith("data:")) processSseData(buffer.trim().slice(5).trim());
+            const chatProviders = loadProviderConfigs((name) => Deno.env.get(name) || "");
+            if (!chatProviders.length) throw new Error("MODEL_PROVIDER_NOT_CONFIGURED: لا يوجد مزود نموذج مهيأ. يمكن للأدوات المحلية العمل دون نموذج.");
+            const generated = await generateWithFallback(chatProviders, {
+              system: "أنت المدير المنسق في وكيل تنفيذي شخصي. أجب بالعربية بوضوح واختصار مفيد. ابدأ بالجواب المباشر ثم أضف الخطوات اللازمة. ميّز بين ما أنجزته فعلاً وما تقترحه فقط. لا تدّع تنفيذ أي إجراء خارجي أو الوصول إلى حسابات غير متصلة. لا تنفذ معاملات مالية أو مراسلات أو حذفاً أو تغييرات خارجية؛ اطلب موافقة صريحة قبلها.",
+              user: message,
+              sensitiveData: isLikelySensitiveContent(message),
+              allowCloudForSensitiveData: Deno.env.get("ALLOW_CLOUD_FOR_SENSITIVE_DATA") === "true",
+            });
+            answer = generated.text;
+            await supabase.from("agent_steps").update({ provider: generated.provider, model_id: generated.model }).eq("id", step.id);
+            await supabase.from("agent_runs").update({
+              metadata: { orchestrator_version: "0.11.0", mode: "multi_provider_chat", selected_provider: generated.provider, selected_model: generated.model },
+            }).eq("owner_id", ownerId).eq("id", run.id);
+            send({ type: "delta", text: answer });
           }
           }
           if (!answer.trim()) throw new Error("MODEL_EMPTY_RESPONSE");
@@ -692,7 +566,7 @@ Deno.serve(async (req: Request) => {
           if (runUpdateError) throw runUpdateError;
           await supabase.from("activity_logs").insert({
             owner_id: ownerId, actor: "agent", action: "agent_run_succeeded",
-            entity_type: "agent_run", entity_id: run.id, details: { model, duration_ms: elapsed },
+            entity_type: "agent_run", entity_id: run.id, details: { configured_providers: configuredProviders, duration_ms: elapsed },
           });
           if (toolExecutionFailed) send({ type: "error", detail: answer.trim(), run_id: run.id, duration_ms: elapsed });
           else send({ type: "done", run_id: run.id, duration_ms: elapsed });

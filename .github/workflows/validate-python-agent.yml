@@ -1,0 +1,27 @@
+name: Validate Python Business Agent
+on:
+  pull_request:
+    paths: ["agent_python/**", ".github/workflows/validate-python-agent.yml"]
+  push:
+    branches: ["main"]
+    paths: ["agent_python/**", ".github/workflows/validate-python-agent.yml"]
+permissions:
+  contents: read
+
+jobs:
+  python-agent:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agent_python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: agent_python/requirements.txt
+      - run: python -m pip install --upgrade pip
+      - run: pip install -r requirements.txt
+      - run: python -m compileall -q app tests
+      - run: pytest

@@ -18,8 +18,52 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
+      - name: Test Docker sandbox rejects empty test suites
+        run: deno test runtime/sandbox/docker-runtime_test.ts
+      - name: Test bounded provider retry policy
+        run: deno test supabase/functions/_shared/retry-policy_test.ts
+      - name: Test agent tool catalogue and workflow planner
+        run: deno test supabase/functions/_shared/workflow-planner_test.ts
+      - name: Type-check tool catalogue and workflow planner
+        run: deno check supabase/functions/_shared/agent-tool-catalog.ts supabase/functions/_shared/workflow-planner.ts
+      - name: Test connector adapter and exact approval policy
+        run: deno test supabase/functions/_shared/connector-adapter_test.ts
+      - name: Type-check connector and approval contracts
+        run: deno check supabase/functions/_shared/connector-adapter.ts supabase/functions/_shared/approval-policy.ts
+      - name: Test canonical exact-action approval hashes
+        run: deno test supabase/functions/_shared/action-hash_test.ts
+      - name: Type-check exact-action hashing
+        run: deno check supabase/functions/_shared/action-hash.ts
+      - name: Test owner-scoped database approval lookup
+        run: deno test supabase/functions/_shared/approval-service_test.ts
+      - name: Type-check database approval lookup
+        run: deno check supabase/functions/_shared/approval-service.ts
+      - name: Test multi-provider model routing and fallback policy
+        run: deno test supabase/functions/_shared/model-provider-router_test.ts
+      - name: Test server-side model provider adapters
+        run: deno test supabase/functions/_shared/model-provider-adapters_test.ts
+      - name: Type-check model provider router and adapters
+        run: deno check supabase/functions/_shared/model-provider-router.ts supabase/functions/_shared/model-provider-adapters.ts
+      - name: Test model provider fallback runtime
+        run: deno test supabase/functions/_shared/model-provider-runtime_test.ts
+      - name: Type-check model provider fallback runtime
+        run: deno check supabase/functions/_shared/model-provider-runtime.ts
+      - name: Type-check multi-provider model routing
+        run: deno check supabase/functions/_shared/model-provider-router.ts
+      - name: Test audited automation catalogue
+        run: deno test supabase/functions/_shared/agent-automation-catalog_test.ts
+      - name: Type-check automation catalogue
+        run: deno check supabase/functions/_shared/agent-automation-catalog.ts
+      - name: Type-check isolated sandbox modules
+        run: deno check runtime/sandbox/sandbox-contract.ts runtime/sandbox/sandbox-runner.ts runtime/sandbox/docker-runtime.ts
+      - name: Test approval-bound sandbox runner
+        run: deno test runtime/sandbox/sandbox-runner_test.ts
       - name: Type-check orchestrator
         run: deno check supabase/functions/agent-orchestrator/index.ts
+      - name: Type-check authenticated approval verifier
+        run: deno check supabase/functions/agent-approval-verifier/index.ts
+      - name: Type-check authenticated approval request endpoint
+        run: deno check supabase/functions/agent-approval-request/index.ts
       - name: Type-check queue worker
         run: deno check supabase/functions/agent-queue-worker/index.ts
       - name: Type-check KTUS bridge
@@ -28,3 +72,15 @@ jobs:
         run: deno check supabase/functions/integration-oauth/index.ts
       - name: Test KTUS bridge path validation
         run: deno test --allow-read supabase/functions/ktus-github-bridge/index_test.ts
+      - name: Test skill activation gate
+        run: deno test supabase/functions/_shared/skill-gate_test.ts
+      - name: Test internal tool registry authorization
+        run: deno test supabase/functions/_shared/tool-registry_test.ts
+      - name: Test prospect evidence scoring
+        run: deno test supabase/functions/_shared/prospect-priority_test.ts
+      - name: Test existing asset fit matching
+        run: deno test supabase/functions/_shared/asset-fit_test.ts
+      - name: Test static tool factory intake gate
+        run: deno test supabase/functions/_shared/tool-factory_test.ts
+      - name: Test hybrid runtime routing policy
+        run: deno test supabase/functions/_shared/runtime-policy_test.ts
