@@ -120,3 +120,17 @@ def test_supabase_verifier_checks_authenticated_server_result(monkeypatch):
     assert captured["url"] == "https://project.supabase.co/functions/v1/agent-approval-verifier"
     assert captured["json"] == {"approvalId": "approval-1", "action": spec}
     assert captured["headers"]["Authorization"] == "Bearer user-access-token"
+
+
+def test_verifier_requires_ephemeral_request_token(monkeypatch):
+    from app.config import get_settings
+    from app.tools.approval import get_default_approval_verifier
+    monkeypatch.setenv("SUPABASE_URL", "https://project.supabase.co")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "public-key")
+    monkeypatch.delenv("SUPABASE_ACCESS_TOKEN", raising=False)
+    get_settings.cache_clear()
+    assert get_default_approval_verifier() is None
+    verifier = get_default_approval_verifier("short-lived-user-token")
+    assert verifier is not None
+    assert verifier.access_token == "short-lived-user-token"
+    get_settings.cache_clear()
