@@ -3,6 +3,7 @@ from app.tools.approval import (
     ApprovedAction, build_action_spec, canonical_action_hash, require_approval,
 )
 
+
 def exact_spec(payload=None):
     return {
         "ownerId": "owner-1",
@@ -18,6 +19,7 @@ def exact_spec(payload=None):
         },
     }
 
+
 def test_approval_is_bound_to_exact_owner_run_and_payload():
     spec = exact_spec()
     digest = canonical_action_hash(spec)
@@ -27,9 +29,11 @@ def test_approval_is_bound_to_exact_owner_run_and_payload():
     with pytest.raises(PermissionError):
         require_approval(changed, ApprovedAction("id", digest), lambda approval, expected, owner: True)
 
+
 def test_missing_verifier_fails_closed():
     with pytest.raises(PermissionError):
         require_approval(exact_spec(), None, None)
+
 
 def test_action_context_must_match_the_actual_operation():
     context = {
@@ -43,9 +47,11 @@ def test_action_context_must_match_the_actual_operation():
     with pytest.raises(PermissionError):
         build_action_spec(context, "send_email", {"to": ["attacker@example.com"]})
 
+
 def test_invalid_action_spec_is_rejected():
     with pytest.raises(ValueError):
         canonical_action_hash({"type": "publish"})
+
 
 def test_private_url_rejected(monkeypatch):
     monkeypatch.setenv("FIRECRAWL_API_KEY", "test")
@@ -56,6 +62,7 @@ def test_private_url_rejected(monkeypatch):
         fetch_company_website("http://127.0.0.1/admin")
     get_settings.cache_clear()
 
+
 def test_payment_link_not_invented(monkeypatch):
     monkeypatch.setenv("PAYMENT_LINK_DEFAULT", "")
     from app.config import get_settings
@@ -64,6 +71,7 @@ def test_payment_link_not_invented(monkeypatch):
     with pytest.raises(RuntimeError):
         get_configured_payment_link()
     get_settings.cache_clear()
+
 
 def test_non_public_ip_is_rejected(monkeypatch):
     monkeypatch.setenv("FIRECRAWL_API_KEY", "test")
@@ -74,10 +82,12 @@ def test_non_public_ip_is_rejected(monkeypatch):
         fetch_company_website("https://10.0.0.8/private")
     get_settings.cache_clear()
 
+
 def test_daily_report_contains_no_send_claims():
     from scheduler import format_report
     report = format_report({"opportunities": [], "errors": [], "queries": []})
     assert "No customer messages or payments were sent" in report
+
 
 def test_python_hash_matches_supabase_typescript_contract_fixture():
     spec = {
@@ -95,11 +105,13 @@ def test_python_hash_matches_supabase_typescript_contract_fixture():
     }
     assert canonical_action_hash(spec) == "sha256:7babffcf2abbdcb0d93a03bd64bc4bda73c58654ca0d023bf68f63e18986ff77"
 
+
 def test_supabase_verifier_fails_closed_without_user_session():
     from app.tools.approval import SupabaseEdgeApprovalVerifier
     verifier = SupabaseEdgeApprovalVerifier("", "", "")
     spec = exact_spec()
     assert verifier(ApprovedAction("approval-1", canonical_action_hash(spec)), spec, "owner-1") is False
+
 
 def test_supabase_verifier_checks_authenticated_server_result(monkeypatch):
     import httpx
@@ -107,13 +119,16 @@ def test_supabase_verifier_checks_authenticated_server_result(monkeypatch):
     spec = exact_spec()
     digest = canonical_action_hash(spec)
     captured = {}
+
     class Response:
         status_code = 200
         def json(self):
             return {"allowed": True, "actionHash": digest}
+
     def fake_post(url, headers, json, timeout):
         captured.update({"url": url, "headers": headers, "json": json, "timeout": timeout})
         return Response()
+
     monkeypatch.setattr(httpx, "post", fake_post)
     verifier = SupabaseEdgeApprovalVerifier("https://project.supabase.co/", "public-key", "user-access-token")
     assert verifier(ApprovedAction("approval-1", digest), spec, "owner-1") is True
@@ -134,3 +149,33 @@ def test_verifier_requires_ephemeral_request_token(monkeypatch):
     assert verifier is not None
     assert verifier.access_token == "short-lived-user-token"
     get_settings.cache_clear()
+
+
+def test_whatsapp_approval_payload_matches_actual_meta_request():
+    from app.tools.sales import build_whatsapp_request
+    url, body = build_whatsapp_request("123456789012345", "96891234567", "Reviewed message")
+    assert url == "https://graph.facebook.com/v20.0/123456789012345/messages"
+    assert body == {
+        "messaging_product": "whatsapp",
+        "to": "96891234567",
+        "type": "text",
+        "text": {"body": "Reviewed message"},
+    }
+    approved_payload = {"url": url, "body": body}
+    context = {
+        "owner_id": "owner-1",
+        "run_id": "run-1",
+        "action_type": "send_whatsapp",
+        "risk_level": "high",
+        "description": "Send this exact WhatsApp message to the reviewed recipient",
+        "payload": approved_payload,
+    }
+    spec = build_action_spec(context, "send_whatsapp", approved_payload)
+    digest = canonical_action_hash(spec)
+    assert require_approval(spec, ApprovedAction("approval-1", digest), lambda *_: True) == digest
+
+
+def test_whatsapp_rejects_non_numeric_phone_number_id():
+    from app.tools.sales import build_whatsapp_request
+    with pytest.raises(ValueError):
+        build_whatsapp_request("123/../../admin", "96891234567", "Hello")
