@@ -19,6 +19,7 @@ Run the HTTP API with:
 - `GET /health` is a minimal liveness endpoint.
 - `GET /ready` reports readiness only when Supabase Auth configuration and at least one cloud model provider are configured.
 - `POST /v1/companies/analyze` requires the current user's Supabase access token in `Authorization: Bearer <token>`. The API validates the token against Supabase Auth on every request and derives the owner ID from the verified user response. The access token is never stored.
+- `POST /v1/approvals/request` accepts an exact action specification for `send_email`, `send_whatsapp`, or `github_write`. The Python API forwards the current request's user token to the authenticated Edge Function, which derives the owner from the verified session, checks the run belongs to that owner, hashes the exact action, and creates a 24-hour pending approval. Repeated identical unexpired requests reuse the existing pending approval. This endpoint only requests approval; it does not execute the action.
 - API docs and OpenAPI are disabled in the deployed service. CORS is restricted to `CORS_ALLOWED_ORIGINS` (default: the existing KTUS GitHub Pages origin).
 - The API only performs company analysis and drafts a KTUS offer. It does not send email/WhatsApp, write GitHub content, publish social posts, or collect payments.
 
