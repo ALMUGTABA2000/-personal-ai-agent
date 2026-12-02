@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from typing import Any, Protocol
 import hashlib
+import httpx
 import json
 import math
 from decimal import Decimal
@@ -150,7 +151,7 @@ class SupabaseEdgeApprovalVerifier:
         if action_spec.get("ownerId") != owner_id:
             return False
         try:
-            response = __import__("httpx").post(
+            response = httpx.post(
                 self.supabase_url + "/functions/v1/agent-approval-verifier",
                 headers={
                     "Authorization": "Bearer " + self.access_token,
