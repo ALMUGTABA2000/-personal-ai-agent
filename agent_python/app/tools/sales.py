@@ -1,10 +1,10 @@
 import httpx
 from app.config import get_settings
-from app.tools.approval import require_approval, build_action_spec
+from app.tools.approval import require_approval, build_action_spec, get_default_approval_verifier
 
 class SalesMessenger:
     def __init__(self, verifier=None):
-        self.verifier = verifier
+        self.verifier = verifier if verifier is not None else get_default_approval_verifier()
 
     def send_email(self, to: str, subject: str, text: str, approval=None, approval_context=None) -> dict:
         s = get_settings()
