@@ -15,3 +15,64 @@ comment on column public.approvals.action_hash is
 -- or rewrite the immutable action digest after it has been reviewed.
 revoke insert, update on public.approvals from anon, authenticated;
 grant update (status, decided_at, decision_note) on public.approvals to authenticated;
+
+
+-- Enforce one-way approval decisions and keep the reviewed action immutable.
+-- Owners may decide a pending request, and may revoke an approved request;
+-- they cannot re-approve rejected/revoked requests or rewrite the action later.
+create or replace function public.enforce_approval_decision_transition()
+returns trigger
+language plpgsql
+security invoker
+set search_path = pg_catalog, public
+as $$
+begin
+  if new.id is distinct from old.id
+     or new.owner_id is distinct from old.owner_id
+     or new.run_id is distinct from old.run_id
+     or new.action_type is distinct from old.action_type
+     or new.risk_level is distinct from old.risk_level
+     or new.description is distinct from old.description
+     or new.payload is distinct from old.payload
+     or new.requested_at is distinct from old.requested_at
+     or new.expires_at is distinct from old.expires_at
+     or new.action_hash is distinct from old.action_hash then
+    raise exception 'approval_action_is_immutable' using errcode = '42501';
+  end if;
+
+  if new.status is distinct from old.status then
+    if not (
+      (old.status = 'pending' and new.status in ('approved', 'rejected', 'revoked'))
+      or (old.status = 'approved' and new.status = 'revoked')
+    ) then
+      raise exception 'invalid_approval_status_transition' using errcode = '42501';
+    end if;
+
+    if new.decided_at is null
+       or new.decided_at < old.requested_at
+       or new.decided_at > now() then
+      raise exception 'invalid_approval_decision_timestamp' using errcode = '22007';
+    end if;
+
+    if new.status = 'approved'
+       and (old.action_hash is null or old.action_hash = ''
+            or old.expires_at is null or old.expires_at <= now()) then
+      raise exception 'approval_action_missing_or_expired' using errcode = '42501';
+    end if;
+  elsif old.status <> 'pending' then
+    if new.decided_at is distinct from old.decided_at
+       or new.decision_note is distinct from old.decision_note then
+      raise exception 'final_approval_decision_is_immutable' using errcode = '42501';
+    end if;
+  elsif new.decided_at is not null then
+    raise exception 'pending_approval_cannot_have_decision_timestamp' using errcode = '22007';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists approvals_enforce_decision_transition on public.approvals;
+create trigger approvals_enforce_decision_transition
+before update on public.approvals
+for each row execute function public.enforce_approval_decision_transition();
