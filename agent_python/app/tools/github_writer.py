@@ -3,20 +3,21 @@ import hashlib
 from urllib.parse import quote
 import httpx
 from app.config import get_settings
-from app.tools.approval import require_approval
+from app.tools.approval import require_approval, build_action_spec
 
 class GitHubWriter:
     def __init__(self, verifier=None):
         self.verifier = verifier
 
-    def create_branch_file_pr(self, path: str, content: str, message: str, approval=None) -> dict:
+    def create_branch_file_pr(self, path: str, content: str, message: str, approval=None, approval_context=None) -> dict:
         s = get_settings()
         if not s.github_token or not s.github_repository:
             raise RuntimeError("GitHub integration not configured")
         if path.startswith("/") or ".." in path.split("/") or not path.strip():
             raise ValueError("unsafe repository path")
         digest = hashlib.sha256(content.encode()).hexdigest()
-        action = {"type": "github_create_file_pr", "repository": s.github_repository, "base": s.github_base_branch, "path": path, "content_sha256": digest, "message": message}
+        payload = {"repository": s.github_repository, "base": s.github_base_branch, "path": path, "content_sha256": digest, "message": message}
+        action = build_action_spec(approval_context, "github_create_file_pr", payload)
         require_approval(action, approval, self.verifier)
         owner, repo = s.github_repository.split("/", 1)
         api = "https://api.github.com"
