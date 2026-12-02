@@ -1,16 +1,51 @@
 import pytest
-from app.tools.approval import ApprovedAction, canonical_action_hash, require_approval
+from app.tools.approval import (
+    ApprovedAction, build_action_spec, canonical_action_hash, require_approval,
+)
 
-def test_approval_is_bound_to_exact_payload():
-    action = {"type": "send_email", "to": "a@example.com", "text": "approved"}
-    digest = canonical_action_hash(action)
-    assert require_approval(action, ApprovedAction("id", digest), lambda approval, expected: True) == digest
+def exact_spec(payload=None):
+    return {
+        "ownerId": "owner-1",
+        "runId": "run-1",
+        "actionType": "send_email",
+        "riskLevel": "high",
+        "description": "Send the reviewed message to the selected recipient",
+        "payload": payload if payload is not None else {
+            "from": "sender@example.com",
+            "to": ["a@example.com"],
+            "subject": "Offer",
+            "text": "approved",
+        },
+    }
+
+def test_approval_is_bound_to_exact_owner_run_and_payload():
+    spec = exact_spec()
+    digest = canonical_action_hash(spec)
+    assert digest.startswith("sha256:")
+    assert require_approval(spec, ApprovedAction("id", digest), lambda approval, expected, owner: owner == "owner-1") == digest
+    changed = {**spec, "payload": {**spec["payload"], "text": "changed"}}
     with pytest.raises(PermissionError):
-        require_approval({**action, "text": "changed"}, ApprovedAction("id", digest), lambda approval, expected: True)
+        require_approval(changed, ApprovedAction("id", digest), lambda approval, expected, owner: True)
 
 def test_missing_verifier_fails_closed():
     with pytest.raises(PermissionError):
-        require_approval({"type": "publish"}, None, None)
+        require_approval(exact_spec(), None, None)
+
+def test_action_context_must_match_the_actual_operation():
+    context = {
+        "owner_id": "owner-1",
+        "run_id": "run-1",
+        "action_type": "send_email",
+        "risk_level": "high",
+        "description": "Send the reviewed message to the selected recipient",
+        "payload": {"to": ["a@example.com"]},
+    }
+    with pytest.raises(PermissionError):
+        build_action_spec(context, "send_email", {"to": ["attacker@example.com"]})
+
+def test_invalid_action_spec_is_rejected():
+    with pytest.raises(ValueError):
+        canonical_action_hash({"type": "publish"})
 
 def test_private_url_rejected(monkeypatch):
     monkeypatch.setenv("FIRECRAWL_API_KEY", "test")
