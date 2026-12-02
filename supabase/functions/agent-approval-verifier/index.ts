@@ -1,4 +1,4 @@
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { withSupabase } from "npm:@supabase/server";
 import { createExactActionHash, type ExactActionInput } from "../_shared/action-hash.ts";
 import { validateStoredActionApproval } from "../_shared/approval-service.ts";
 
@@ -15,31 +15,28 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: corsHeaders });
 }
 
-Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { status: 200, headers: corsHeaders });
+const authenticatedHandler = withSupabase({ auth: "user" }, async (req, ctx) => {
   if (req.method !== "POST") return json({ error: "METHOD_NOT_ALLOWED" }, 405);
-
-  const authHeader = req.headers.get("Authorization") || "";
-  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-  if (!token) return json({ error: "UNAUTHENTICATED" }, 401);
-
-  const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
-  const publicKey = Deno.env.get("SUPABASE_PUBLISHABLE_KEY") || Deno.env.get("SUPABASE_ANON_KEY") || "";
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-  if (!supabaseUrl || !publicKey || !serviceRoleKey) {
-    return json({ error: "APPROVAL_VERIFIER_SERVER_CONFIG_MISSING" }, 503);
+  const contentLength = Number(req.headers.get("content-length") || "0");
+  if (Number.isFinite(contentLength) && contentLength > 24_576) {
+    return json({ error: "REQUEST_TOO_LARGE" }, 413);
+  }
+  if (!(req.headers.get("content-type") || "").toLowerCase().includes("application/json")) {
+    return json({ error: "CONTENT_TYPE_REQUIRED" }, 415);
   }
 
-  const userClient = createClient(supabaseUrl, publicKey, {
-    global: { headers: { Authorization: "Bearer " + token } },
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  });
-  const { data: userData, error: userError } = await userClient.auth.getUser(token);
-  if (userError || !userData.user) return json({ error: "UNAUTHENTICATED" }, 401);
+  // withSupabase verifies the user's JWT. Derive the owner only from verified
+  // JWT claims; never accept an owner ID supplied separately by the caller.
+  const ownerId = typeof ctx.jwtClaims?.sub === "string" ? ctx.jwtClaims.sub : "";
+  if (!ownerId) return json({ error: "UNAUTHENTICATED" }, 401);
 
   let body: { approvalId?: unknown; action?: unknown };
   try {
-    body = await req.json();
+    const raw = await req.text();
+    if (new TextEncoder().encode(raw).byteLength > 24_576) {
+      return json({ error: "REQUEST_TOO_LARGE" }, 413);
+    }
+    body = JSON.parse(raw);
   } catch {
     return json({ error: "INVALID_JSON" }, 400);
   }
@@ -49,7 +46,7 @@ Deno.serve(async (req: Request) => {
   if (!approvalId || !action || typeof action !== "object" || Array.isArray(action)) {
     return json({ error: "APPROVAL_CONTEXT_INVALID" }, 400);
   }
-  if (action.ownerId !== userData.user.id) return json({ error: "OWNER_MISMATCH" }, 403);
+  if (action.ownerId !== ownerId) return json({ error: "OWNER_MISMATCH" }, 403);
 
   let expectedActionHash: string;
   try {
@@ -58,12 +55,9 @@ Deno.serve(async (req: Request) => {
     return json({ error: "ACTION_SPEC_INVALID" }, 400);
   }
 
-  const adminClient = createClient(supabaseUrl, serviceRoleKey, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  });
-  const decision = await validateStoredActionApproval(adminClient, {
+  const decision = await validateStoredActionApproval(ctx.supabaseAdmin, {
     approvalId,
-    expectedOwnerId: userData.user.id,
+    expectedOwnerId: ownerId,
     expectedActionHash,
   });
 
@@ -72,4 +66,13 @@ Deno.serve(async (req: Request) => {
     reason: decision.reason,
     actionHash: expectedActionHash,
   }, decision.allowed ? 200 : 403);
+});
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    const origin = req.headers.get("Origin");
+    if (origin && origin !== allowedOrigin) return new Response(null, { status: 403 });
+    return new Response("ok", { status: 200, headers: corsHeaders });
+  }
+  return await authenticatedHandler(req);
 });
