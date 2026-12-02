@@ -78,3 +78,19 @@ def test_daily_report_contains_no_send_claims():
     from scheduler import format_report
     report = format_report({"opportunities": [], "errors": [], "queries": []})
     assert "No customer messages or payments were sent" in report
+
+def test_python_hash_matches_supabase_typescript_contract_fixture():
+    spec = {
+        "ownerId": "owner-1",
+        "runId": "run-1",
+        "actionType": "send_email",
+        "riskLevel": "high",
+        "description": "Send the reviewed message to the selected recipient",
+        "payload": {
+            "from": "sender@example.com",
+            "to": ["a@example.com"],
+            "subject": "Offer",
+            "text": "approved",
+        },
+    }
+    assert canonical_action_hash(spec) == "sha256:7babffcf2abbdcb0d93a03bd64bc4bda73c58654ca0d023bf68f63e18986ff77"
