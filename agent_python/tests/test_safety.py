@@ -94,3 +94,29 @@ def test_python_hash_matches_supabase_typescript_contract_fixture():
         },
     }
     assert canonical_action_hash(spec) == "sha256:7babffcf2abbdcb0d93a03bd64bc4bda73c58654ca0d023bf68f63e18986ff77"
+
+def test_supabase_verifier_fails_closed_without_user_session():
+    from app.tools.approval import SupabaseEdgeApprovalVerifier
+    verifier = SupabaseEdgeApprovalVerifier("", "", "")
+    spec = exact_spec()
+    assert verifier(ApprovedAction("approval-1", canonical_action_hash(spec)), spec, "owner-1") is False
+
+def test_supabase_verifier_checks_authenticated_server_result(monkeypatch):
+    import httpx
+    from app.tools.approval import SupabaseEdgeApprovalVerifier
+    spec = exact_spec()
+    digest = canonical_action_hash(spec)
+    captured = {}
+    class Response:
+        status_code = 200
+        def json(self):
+            return {"allowed": True, "actionHash": digest}
+    def fake_post(url, headers, json, timeout):
+        captured.update({"url": url, "headers": headers, "json": json, "timeout": timeout})
+        return Response()
+    monkeypatch.setattr(httpx, "post", fake_post)
+    verifier = SupabaseEdgeApprovalVerifier("https://project.supabase.co/", "public-key", "user-access-token")
+    assert verifier(ApprovedAction("approval-1", digest), spec, "owner-1") is True
+    assert captured["url"] == "https://project.supabase.co/functions/v1/agent-approval-verifier"
+    assert captured["json"] == {"approvalId": "approval-1", "action": spec}
+    assert captured["headers"]["Authorization"] == "Bearer user-access-token"
