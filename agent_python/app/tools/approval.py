@@ -167,3 +167,16 @@ class SupabaseEdgeApprovalVerifier:
             return result.get("allowed") is True and result.get("actionHash") == canonical_action_hash(action_spec)
         except Exception:
             return False
+
+
+def get_default_approval_verifier():
+    """Return a user-session verifier only when all non-service-role settings exist."""
+    from app.config import get_settings
+    settings = get_settings()
+    if not (settings.supabase_url and settings.supabase_publishable_key and settings.supabase_access_token):
+        return None
+    return SupabaseEdgeApprovalVerifier(
+        settings.supabase_url,
+        settings.supabase_publishable_key,
+        settings.supabase_access_token,
+    )
