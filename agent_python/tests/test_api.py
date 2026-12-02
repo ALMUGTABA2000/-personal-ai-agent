@@ -77,3 +77,41 @@ def test_analysis_returns_no_external_action_claim(monkeypatch):
         assert response.json()["sales_offer"]["requires_human_review"] is True
     finally:
         api.app.dependency_overrides.clear()
+
+
+def test_approval_request_uses_the_authenticated_session_and_returns_pending_only(monkeypatch):
+    from app.tools.approval import RequestedAction, canonical_action_hash
+    session = api.AuthenticatedSession(user_id="user-123", access_token="ephemeral-user-token")
+    captured = {}
+
+    def fake_requester(action_spec):
+        captured["action"] = action_spec
+        return RequestedAction(
+            approval_id="approval-123",
+            action_hash=canonical_action_hash(action_spec),
+            expires_at="2026-12-03T00:00:00+00:00",
+            reused=False,
+        )
+
+    api.app.dependency_overrides[api.current_user_session] = lambda: session
+    monkeypatch.setattr(api, "get_default_approval_requester", lambda token: (
+        captured.update({"token": token}) or fake_requester
+    ))
+    try:
+        response = client.post(
+            "/v1/approvals/request",
+            json={
+                "run_id": "123e4567-e89b-42d3-a456-426614174000",
+                "action_type": "send_email",
+                "risk_level": "high",
+                "description": "Send the exact reviewed email",
+                "payload": {"to": ["test@example.com"], "subject": "Test", "text": "Hello"},
+            },
+        )
+        assert response.status_code == 200
+        assert captured["token"] == "ephemeral-user-token"
+        assert captured["action"]["ownerId"] == "user-123"
+        assert response.json()["status"] == "pending"
+        assert response.json()["executed"] is False
+    finally:
+        api.app.dependency_overrides.clear()
