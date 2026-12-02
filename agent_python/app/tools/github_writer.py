@@ -3,11 +3,11 @@ import hashlib
 from urllib.parse import quote
 import httpx
 from app.config import get_settings
-from app.tools.approval import require_approval, build_action_spec
+from app.tools.approval import require_approval, build_action_spec, get_default_approval_verifier
 
 class GitHubWriter:
     def __init__(self, verifier=None):
-        self.verifier = verifier
+        self.verifier = verifier if verifier is not None else get_default_approval_verifier()
 
     def create_branch_file_pr(self, path: str, content: str, message: str, approval=None, approval_context=None) -> dict:
         s = get_settings()
