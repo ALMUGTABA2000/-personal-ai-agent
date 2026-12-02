@@ -179,3 +179,60 @@ def test_whatsapp_rejects_non_numeric_phone_number_id():
     from app.tools.sales import build_whatsapp_request
     with pytest.raises(ValueError):
         build_whatsapp_request("123/../../admin", "96891234567", "Hello")
+
+
+def test_approval_requester_sends_only_request_scoped_session_and_exact_action(monkeypatch):
+    import httpx
+    from app.tools.approval import SupabaseEdgeApprovalRequester, canonical_action_hash
+    spec = exact_spec()
+    captured = {}
+    digest = canonical_action_hash(spec)
+
+    class Response:
+        status_code = 201
+        def json(self):
+            return {
+                "approvalId": "approval-123",
+                "actionHash": digest,
+                "status": "pending",
+                "expiresAt": "2026-12-03T00:00:00+00:00",
+                "reused": False,
+            }
+
+    def fake_post(url, headers, json, timeout):
+        captured.update({"url": url, "headers": headers, "json": json, "timeout": timeout})
+        return Response()
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    requester = SupabaseEdgeApprovalRequester(
+        "https://project.supabase.co", "publishable-key", "short-lived-user-token"
+    )
+    result = requester(spec)
+    assert result.approval_id == "approval-123"
+    assert result.action_hash == digest
+    assert captured["url"] == "https://project.supabase.co/functions/v1/agent-approval-request"
+    assert captured["headers"]["Authorization"] == "Bearer short-lived-user-token"
+    assert captured["json"]["runId"] == spec["runId"]
+    assert "ownerId" not in captured["json"]
+
+
+def test_approval_requester_rejects_mismatched_hash(monkeypatch):
+    import httpx
+    from app.tools.approval import SupabaseEdgeApprovalRequester
+
+    class Response:
+        status_code = 201
+        def json(self):
+            return {
+                "approvalId": "approval-123",
+                "actionHash": "sha256:wrong",
+                "status": "pending",
+                "expiresAt": "2026-12-03T00:00:00+00:00",
+            }
+
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: Response())
+    requester = SupabaseEdgeApprovalRequester(
+        "https://project.supabase.co", "publishable-key", "short-lived-user-token"
+    )
+    with pytest.raises(PermissionError):
+        requester(exact_spec())
