@@ -13,8 +13,22 @@ comment on column public.approvals.action_hash is
 -- Approval requests and their action hashes are server-authored. Authenticated
 -- owners may only decide an existing request; they cannot insert a forged row
 -- or rewrite the immutable action digest after it has been reviewed.
+-- Revoke both table-level AND any legacy column-level grants. A table-level
+-- REVOKE alone does not remove separately granted column privileges.
 revoke insert, update on public.approvals from anon, authenticated;
-grant update (status, decided_at, decision_note) on public.approvals to authenticated;
+revoke insert (
+  id, owner_id, run_id, action_type, risk_level, description, payload,
+  status, requested_at, expires_at, decided_at, decision_note, action_hash
+) on public.approvals from anon, authenticated;
+revoke update (
+  id, owner_id, run_id, action_type, risk_level, description, payload,
+  requested_at, expires_at, decided_at, action_hash, status, decision_note
+) on public.approvals from anon, authenticated;
+
+-- Approval creation is server-only; authenticated owners may only decide
+-- existing requests. The trigger owns decided_at and stamps database time.
+drop policy if exists approvals_insert_own on public.approvals;
+grant update (status, decision_note) on public.approvals to authenticated;
 
 
 -- Enforce one-way approval decisions and keep the reviewed action immutable.
