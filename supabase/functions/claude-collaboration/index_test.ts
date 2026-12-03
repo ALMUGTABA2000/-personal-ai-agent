@@ -51,3 +51,10 @@ Deno.test("marks supplied context as untrusted", () => {
     throw new Error("Missing prompt safety framing");
   }
 });
+
+Deno.test("accepts a status request without a task", () => {
+  const request = validateClaudeRequest({ mode: "status" });
+  if (request.mode !== "status" || request.task !== "") {
+    throw new Error("Unexpected status request");
+  }
+});
