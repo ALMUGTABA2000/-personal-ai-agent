@@ -124,10 +124,33 @@ async function pollAssistantCommands(){
   }finally{bridgeBusy=false}
 }
 
+async function callClaudeCollaboration(payload){
+ const sessionResult=await db.auth.getSession();
+ if(sessionResult.error)throw sessionResult.error;
+ const token=sessionResult.data?.session?.access_token;
+ if(!token)throw Error('انتهت جلسة الدخول. سجّل الدخول مجدداً.');
+ const cfg=getConfig();
+ if(!cfg?.url||!cfg?.key)throw Error('إعداد اتصال Supabase غير مكتمل.');
+ const endpoint=cfg.url.replace(/\\/+$/,'')+'/functions/v1/claude-collaboration';
+ const response=await fetch(endpoint,{
+  method:'POST',
+  headers:{'Content-Type':'application/json','apikey':cfg.key,'Authorization':'Bearer '+token},
+  body:JSON.stringify(payload),
+  signal:AbortSignal.timeout(50000)
+ });
+ const result=await response.json().catch(()=>({}));
+ if(!response.ok){
+  if(result.error==='CLAUDE_NOT_CONFIGURED')throw Error('الجسر يعمل لكن إعداد Claude غير مكتمل. الأسرار المطلوبة: ANTHROPIC_API_KEY وANTHROPIC_MODEL.');
+  if(response.status===404)throw Error('دالة Claude لم تُنشر بعد على Supabase.');
+  throw Error(result.detail||result.error||('تعذر الاتصال بـClaude (HTTP '+response.status+').'));
+ }
+ return result;
+}
+
 async function agentChat(){
   const data=await rows('agent_runs','id,status,input,output,error_message,metadata,created_at');
   const history=data.slice(0,8).map(x=>'<article class="card" style="margin:10px 0"><div class="row"><b>'+esc(x.input?.message||'طلب سابق')+'</b><small class="muted">'+esc(tr[x.status]||x.status)+' · '+fmt(x.created_at)+'</small></div>'+(x.output?.answer?'<p style="white-space:pre-wrap">'+esc(x.output.answer)+'</p>':'')+(x.error_message?'<p style="color:#a23b3b;white-space:pre-wrap">سبب التعثر: '+esc(x.error_message)+'</p>':'')+(x.metadata?.planner_model?'<small class="muted">نموذج التخطيط: '+esc(x.metadata.planner_model)+'</small>':'')+'</article>').join('');
-  $('view').innerHTML=shell('الوكيل التنفيذي','أرسل طلباً إلى المدير المنسق. يستقبل أيضاً أوامر ChatGPT عبر قناة آمنة ما دامت هذه الصفحة مفتوحة ومسجّلة الدخول. لا ينفذ إجراءات خارجية أو تغييرات حساسة دون موافقتك.','<p class="muted">أمثلة: أنشئ مشروعاً باسم «مشروع التسويق»، ثم أنشئ المهام: إعداد الخطة، تحديد الجمهور، كتابة المحتوى. · أنشئ مهمة ... · أكمل المهمة ... · احفظ في الذاكرة: ... · اعرض مشاريعي · اعرض مهامي · اعرض ذاكرتي · افحص حالة النظام. يدعم المسار المحلي المركب حتى 8 مهام في الطلب؛ فحص الحالة لا يرسل طلباً إلى مزود النموذج.</p><form id="agent-form"><label>ما الذي تريد من الوكيل إنجازه؟<textarea name="message" rows="4" required maxlength="10000" placeholder="اكتب طلبك هنا..."></textarea></label><button id="agent-send">إرسال إلى الوكيل</button></form><div id="agent-result" style="margin-top:14px"></div><hr><h3>سجل التشغيل</h3>'+(history||empty('لا توجد عمليات سابقة.')));
+  $('view').innerHTML=shell('الوكيل التنفيذي','أرسل طلباً إلى المدير المنسق. يستقبل أيضاً أوامر ChatGPT عبر قناة آمنة ما دامت هذه الصفحة مفتوحة ومسجّلة الدخول. لا ينفذ إجراءات خارجية أو تغييرات حساسة دون موافقتك.','<p class="muted">أمثلة: أنشئ مشروعاً باسم «مشروع التسويق»، ثم أنشئ المهام: إعداد الخطة، تحديد الجمهور، كتابة المحتوى. · أنشئ مهمة ... · أكمل المهمة ... · احفظ في الذاكرة: ... · اعرض مشاريعي · اعرض مهامي · اعرض ذاكرتي · افحص حالة النظام. يدعم المسار المحلي المركب حتى 8 مهام في الطلب؛ فحص الحالة لا يرسل طلباً إلى مزود النموذج.</p><form id="agent-form"><label>ما الذي تريد من الوكيل إنجازه؟<textarea name="message" rows="4" required maxlength="10000" placeholder="اكتب طلبك هنا..."></textarea></label><button id="agent-send">إرسال إلى الوكيل</button></form><div id="agent-result" style="margin-top:14px"></div><hr><h3>مساعد Claude</h3><p class="muted">استعن بـClaude للمراجعة التقنية أو الحصول على رأي ثانٍ. ردوده استشارية ولا تنفذ أوامر أو تمنح موافقات.</p><div class="row"><span id="claude-status" class="muted">لم يتم فحص الجاهزية بعد.</span><button type="button" id="claude-status-check" class="secondary">فحص جاهزية Claude</button></div><form id="claude-form"><div class="formrow"><label>نوع الطلب<select name="mode"><option value="assist">مساعدة</option><option value="review">مراجعة نقدية</option></select></label><label>المهمة<textarea name="task" rows="3" required maxlength="5000" placeholder="اكتب ما تريد من Claude مساعدتك فيه..."></textarea></label></div><label>السياق الإضافي (اختياري)<textarea name="context" rows="3" maxlength="12000" placeholder="ألصق مقتطفاً غير سري من الكود أو الخطة هنا."></textarea></label><button id="claude-send">إرسال إلى Claude</button></form><pre id="claude-result" class="card" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;display:none"></pre><hr><h3>سجل التشغيل</h3>'+(history||empty('لا توجد عمليات سابقة.')));
   $('agent-form').onsubmit=async e=>{
     e.preventDefault();
     const field=e.currentTarget.elements.message,button=$('agent-send'),out=$('agent-result'),message=field.value.trim();
@@ -180,6 +203,28 @@ async function agentChat(){
     }catch(err){
       out.innerHTML='<article class="card" style="padding:16px;color:#a23b3b">'+esc(err.message||'حدث خطأ أثناء التشغيل.')+'</article>';
     }finally{button.disabled=false;button.textContent='إرسال إلى الوكيل'}
+  };
+  $('claude-status-check').onclick=async()=>{
+    const button=$('claude-status-check'),status=$('claude-status');
+    button.disabled=true;status.textContent='جارٍ فحص إعداد الخادم…';
+    try{
+      const result=await callClaudeCollaboration({mode:'status'});
+      status.textContent=result.configured?'Claude جاهز على الخادم. لم يتم استهلاك رصيد في هذا الفحص.':'Claude غير مهيأ بعد. الإعداد الناقص: '+(result.missing||[]).join('، ');
+    }catch(error){status.textContent=error.message||'تعذر فحص الجاهزية.'}
+    finally{button.disabled=false}
+  };
+  $('claude-form').onsubmit=async e=>{
+    e.preventDefault();
+    const form=e.currentTarget,button=$('claude-send'),output=$('claude-result'),values=new FormData(form);
+    const task=String(values.get('task')||'').trim(),context=String(values.get('context')||'').trim(),mode=String(values.get('mode')||'assist');
+    if(!task)return;
+    button.disabled=true;button.textContent='Claude يعمل الآن…';output.style.display='block';output.textContent='جارٍ إرسال الطلب بأمان إلى الخادم…';
+    try{
+      const result=await callClaudeCollaboration({mode,task,context});
+      output.textContent='المزود: Claude / '+(result.model||'Anthropic')+' · الوضع: '+(mode==='review'?'مراجعة':'مساعدة')+'\\n\\n'+result.answer;
+      form.elements.task.value='';
+    }catch(error){output.textContent='تعذر إكمال طلب Claude: '+(error.message||'خطأ غير معروف')}
+    finally{button.disabled=false;button.textContent='إرسال إلى Claude'}
   };
 }
 
