@@ -11,6 +11,10 @@ Set these values as Supabase Edge Function secrets for the `claude-collaboration
 
 Never put either value in `config.js`, browser storage, GitHub, SQL rows, request bodies, or client-visible logs. The function returns only provider/model status and the response text; it never returns the key.
 
+## Readiness check
+
+The authenticated UI first sends a status request to the same endpoint. The server reports whether required secrets are present, without returning their values and without making a paid Anthropic API call. This makes setup status visible before the user tries a chat request.
+
 ## Request
 
 Send an authenticated `POST` to:
@@ -27,7 +31,7 @@ JSON body:
 }
 ```
 
-- `mode`: `assist` or `review`; defaults to `assist`.
+- `mode`: `assist` or `review`; defaults to `assist`. The UI also uses `status` for a no-cost configuration check.
 - `task`: required, 1–5000 characters.
 - `context`: optional, up to 12000 characters.
 - Requests require a valid Supabase user access token.
