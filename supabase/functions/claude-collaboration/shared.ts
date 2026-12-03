@@ -1,4 +1,4 @@
-export type ClaudeMode = "assist" | "review";
+export type ClaudeMode = "assist" | "review" | "status";
 
 export type ClaudeRequest = {
   mode: ClaudeMode;
@@ -14,6 +14,7 @@ export function validateClaudeRequest(value: unknown): ClaudeRequest {
   const mode = body.mode === undefined ? "assist" : body.mode;
   const task = typeof body.task === "string" ? body.task.trim() : "";
   const context = body.context === undefined ? "" : body.context;
+  if (mode === "status") return { mode, task: "", context: "" };
   if (mode !== "assist" && mode !== "review") throw new Error("INVALID_MODE");
   if (!task || task.length > 5000) throw new Error("INVALID_TASK");
   if (typeof context !== "string" || context.length > 12000) throw new Error("INVALID_CONTEXT");
