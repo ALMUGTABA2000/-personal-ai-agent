@@ -22,6 +22,10 @@ jobs:
         run: deno check supabase/functions/agent-orchestrator/index.ts
       - name: Type-check queue worker
         run: deno check supabase/functions/agent-queue-worker/index.ts
+      - name: Type-check Claude collaboration endpoint
+        run: deno check supabase/functions/claude-collaboration/index.ts
+      - name: Test Claude collaboration helpers
+        run: deno test supabase/functions/claude-collaboration/index_test.ts
       - name: Type-check KTUS bridge
         run: deno check supabase/functions/ktus-github-bridge/index.ts
       - name: Type-check OAuth integration
