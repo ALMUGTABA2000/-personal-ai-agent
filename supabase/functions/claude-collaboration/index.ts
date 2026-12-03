@@ -56,6 +56,18 @@ Deno.serve(async (req: Request) => {
 
   const apiKey = Deno.env.get("ANTHROPIC_API_KEY") || "";
   const model = Deno.env.get("ANTHROPIC_MODEL") || "";
+  if (request.mode === "status") {
+    const missing = [];
+    if (!apiKey) missing.push("ANTHROPIC_API_KEY");
+    if (!model) missing.push("ANTHROPIC_MODEL");
+    return json({
+      ok: true,
+      provider: "anthropic",
+      configured: missing.length === 0,
+      missing,
+      note: "Only configuration readiness is reported; no provider request was made."
+    });
+  }
   if (!apiKey || !model) {
     return json({
       error: "CLAUDE_NOT_CONFIGURED",
