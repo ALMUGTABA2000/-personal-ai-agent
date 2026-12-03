@@ -131,7 +131,7 @@ async function callClaudeCollaboration(payload){
  if(!token)throw Error('انتهت جلسة الدخول. سجّل الدخول مجدداً.');
  const cfg=getConfig();
  if(!cfg?.url||!cfg?.key)throw Error('إعداد اتصال Supabase غير مكتمل.');
- const endpoint=cfg.url.replace(/\\/+$/,'')+'/functions/v1/claude-collaboration';
+ const endpoint=cfg.url.replace(/\/+$/,'')+'/functions/v1/claude-collaboration';
  const response=await fetch(endpoint,{
   method:'POST',
   headers:{'Content-Type':'application/json','apikey':cfg.key,'Authorization':'Bearer '+token},
