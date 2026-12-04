@@ -6,7 +6,7 @@ import type { ProjectSpec } from "../../../runtime/project-generator/project-gen
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": "https://almugtaba2000.github.io",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Vary": "Origin",
@@ -20,7 +20,11 @@ function json(body: Record<string, unknown>, status = 200): Response {
 }
 
 Deno.serve(async (request: Request) => {
-  if (request.method === "OPTIONS") return new Response("ok", { status: 204, headers: corsHeaders });
+  if (request.method === "OPTIONS") {
+    const origin = request.headers.get("Origin");
+    if (origin && origin !== "https://almugtaba2000.github.io") return new Response(null, { status: 403 });
+    return new Response("ok", { status: 204, headers: corsHeaders });
+  }
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (!request.headers.get("content-type")?.toLowerCase().includes("application/json")) {
     return json({ error: "content_type_must_be_json" }, 415);
@@ -67,6 +71,8 @@ Deno.serve(async (request: Request) => {
     const spec = body.spec as ProjectSpec;
     const ports = createSupabaseArtifactPorts(
       client as unknown as Parameters<typeof createSupabaseArtifactPorts>[0],
+      "project-artifacts",
+      token,
     );
     const result: GenerateAndPersistResult = await generateAndPersistProject(
       authData.user.id,
