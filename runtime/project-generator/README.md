@@ -29,4 +29,4 @@ deno check runtime/project-generator/project-generator.ts runtime/project-genera
 
 ## Not yet implemented
 
-A reviewed file-persistence adapter, owner-scoped artifact storage, a verified disposable sandbox host, test-result artifact retention, and a separate release approval gate are still required before this generator can be connected to the background worker.
+An owner-scoped persistence adapter and transactional version repository are implemented in the adjacent artifact-manager module. They remain behind a draft migration and are not connected to the background worker. A verified disposable sandbox host, test-result artifact retention, and a separate release approval gate are still required before automated execution or background-worker integration.
