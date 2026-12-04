@@ -64,3 +64,17 @@ Deno.test("rejects plans that try to enable production deployment", () => {
   assertEquals(review.valid, false);
   assert(review.blockers.includes("production_deployment_must_remain_disabled"));
 });
+
+Deno.test("fails closed for a null plan instead of throwing", () => {
+  const review = validateDigitalSolutionPlan(null as unknown as DigitalSolutionPlan);
+  assertEquals(review.valid, false);
+  assert(review.blockers.includes("invalid_plan_object"));
+});
+
+Deno.test("fails closed for malformed step entries instead of throwing", () => {
+  const plan = fixture();
+  plan.steps[1] = null as unknown as DigitalSolutionPlan["steps"][number];
+  const review = validateDigitalSolutionPlan(plan);
+  assertEquals(review.valid, false);
+  assert(review.blockers.includes("invalid_step_object"));
+});
