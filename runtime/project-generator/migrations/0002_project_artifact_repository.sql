@@ -111,8 +111,95 @@ begin
 
     if v_object_key is null or v_object_key <> v_owner::text || '/' || p_project_id::text || '/v' || p_version::text || '/' || v_path
     then raise exception 'INVALID_OBJECT_KEY' using errcode = '22023'; end if;
-    if not exists (select 1 from storage.objects o where o.bucket_id = 'project-artifacts' and o.name = v_object_key)
-    then raise exception 'ARTIFACT_OBJECT_NOT_FOUND' using errcode = '22023'; end if;
+    if v_mime is null or v_mime not in ('text/html','text/css','text/javascript','application/json','text/markdown','text/plain','application/sql')
+    then raise exception 'INVALID_ARTIFACT_MIME_TYPE' using errcode = '22023'; end if;
+    if v_kind is null or v_kind not in ('frontend','backend','database','documentation','test','configuration')
+    then raise exception 'INVALID_ARTIFACT_KIND' using errcode = '22023'; end if;
+    if v_size is null or v_size < 0 or v_size > 1048576
+    then raise exception 'INVALID_ARTIFACT_SIZE' using errcode = '22023'; end if;
+    if v_hash is null or v_hash !~ '^[A-Fa-f0-9]{64}    v_total := v_total + v_size;
+    if v_total > 10485760 then raise exception 'PROJECT_ARTIFACTS_TOO_LARGE' using errcode = '22023'; end if;
+  end loop;
+
+  if exists (
+    select 1
+    from jsonb_array_elements(p_artifacts) a
+    group by a.value ->> 'path'
+    having count(*) > 1
+  ) then raise exception 'DUPLICATE_ARTIFACT_PATH' using errcode = '22023'; end if;
+
+  insert into public.documents(owner_id, title, source_type, source_uri, mime_type, size_bytes, status, metadata)
+  select
+    v_owner,
+    a.value ->> 'path',
+    'project_artifact',
+    'storage://project-artifacts/' || (a.value ->> 'object_key'),
+    a.value ->> 'mime_type',
+    (a.value ->> 'size_bytes')::bigint,
+    'ready',
+    jsonb_build_object(
+      'project_id', p_project_id,
+      'version', p_version,
+      'path', a.value ->> 'path',
+      'object_key', a.value ->> 'object_key',
+      'sha256', a.value ->> 'sha256',
+      'kind', a.value ->> 'kind'
+    )
+  from jsonb_array_elements(p_artifacts) a;
+
+  update public.project_artifact_versions
+  set status = 'complete', artifact_count = v_count, total_bytes = v_total, completed_at = now()
+  where owner_id = v_owner and project_id = p_project_id and version = p_version and status = 'reserved';
+
+  return jsonb_build_object('project_id', p_project_id, 'version', p_version, 'artifact_count', v_count, 'total_bytes', v_total);
+end;
+$$;
+
+create or replace function public.fail_project_artifact_version(p_project_id uuid, p_version integer)
+returns boolean
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare v_owner uuid := auth.uid(); v_rows integer;
+begin
+  if v_owner is null then raise exception 'AUTHENTICATION_REQUIRED' using errcode = '28000'; end if;
+  update public.project_artifact_versions
+  set status = 'failed'
+  where owner_id = v_owner and project_id = p_project_id and version = p_version and status = 'reserved';
+  get diagnostics v_rows = row_count;
+  return v_rows = 1;
+end;
+$$;
+
+revoke all on function public.reserve_project_artifact_version(uuid) from public, anon;
+revoke all on function public.finalize_project_artifact_version(uuid, integer, jsonb) from public, anon;
+revoke all on function public.fail_project_artifact_version(uuid, integer) from public, anon;
+grant execute on function public.reserve_project_artifact_version(uuid) to authenticated;
+grant execute on function public.finalize_project_artifact_version(uuid, integer, jsonb) to authenticated;
+grant execute on function public.fail_project_artifact_version(uuid, integer) to authenticated;
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('project-artifacts', 'project-artifacts', false, 1048576,
+  array['text/html','text/css','text/javascript','application/json','text/markdown','text/plain','application/sql'])
+on conflict (id) do nothing;
+
+drop policy if exists project_artifacts_select_own on storage.objects;
+create policy project_artifacts_select_own on storage.objects for select to authenticated
+using (bucket_id = 'project-artifacts' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+drop policy if exists project_artifacts_insert_own on storage.objects;
+create policy project_artifacts_insert_own on storage.objects for insert to authenticated
+with check (bucket_id = 'project-artifacts' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+drop policy if exists project_artifacts_delete_own on storage.objects;
+create policy project_artifacts_delete_own on storage.objects for delete to authenticated
+using (bucket_id = 'project-artifacts' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+    then raise exception 'INVALID_ARTIFACT_PATH' using errcode = '22023'; end if;
+
+    if v_object_key is null or v_object_key <> v_owner::text || '/' || p_project_id::text || '/v' || p_version::text || '/' || v_path
+    then raise exception 'INVALID_OBJECT_KEY' using errcode = '22023'; end if;
     if v_mime is null or v_mime not in ('text/html','text/css','text/javascript','application/json','text/markdown','text/plain','application/sql')
     then raise exception 'INVALID_ARTIFACT_MIME_TYPE' using errcode = '22023'; end if;
     if v_kind is null or v_kind not in ('frontend','backend','database','documentation','test','configuration')
@@ -121,6 +208,88 @@ begin
     then raise exception 'INVALID_ARTIFACT_SIZE' using errcode = '22023'; end if;
     if v_hash is null or v_hash !~ '^[A-Fa-f0-9]{64}$'
     then raise exception 'INVALID_ARTIFACT_DIGEST' using errcode = '22023'; end if;
+    v_total := v_total + v_size;
+    if v_total > 10485760 then raise exception 'PROJECT_ARTIFACTS_TOO_LARGE' using errcode = '22023'; end if;
+  end loop;
+
+  if exists (
+    select 1
+    from jsonb_array_elements(p_artifacts) a
+    group by a.value ->> 'path'
+    having count(*) > 1
+  ) then raise exception 'DUPLICATE_ARTIFACT_PATH' using errcode = '22023'; end if;
+
+  insert into public.documents(owner_id, title, source_type, source_uri, mime_type, size_bytes, status, metadata)
+  select
+    v_owner,
+    a.value ->> 'path',
+    'project_artifact',
+    'storage://project-artifacts/' || (a.value ->> 'object_key'),
+    a.value ->> 'mime_type',
+    (a.value ->> 'size_bytes')::bigint,
+    'ready',
+    jsonb_build_object(
+      'project_id', p_project_id,
+      'version', p_version,
+      'path', a.value ->> 'path',
+      'object_key', a.value ->> 'object_key',
+      'sha256', a.value ->> 'sha256',
+      'kind', a.value ->> 'kind'
+    )
+  from jsonb_array_elements(p_artifacts) a;
+
+  update public.project_artifact_versions
+  set status = 'complete', artifact_count = v_count, total_bytes = v_total, completed_at = now()
+  where owner_id = v_owner and project_id = p_project_id and version = p_version and status = 'reserved';
+
+  return jsonb_build_object('project_id', p_project_id, 'version', p_version, 'artifact_count', v_count, 'total_bytes', v_total);
+end;
+$$;
+
+create or replace function public.fail_project_artifact_version(p_project_id uuid, p_version integer)
+returns boolean
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare v_owner uuid := auth.uid(); v_rows integer;
+begin
+  if v_owner is null then raise exception 'AUTHENTICATION_REQUIRED' using errcode = '28000'; end if;
+  update public.project_artifact_versions
+  set status = 'failed'
+  where owner_id = v_owner and project_id = p_project_id and version = p_version and status = 'reserved';
+  get diagnostics v_rows = row_count;
+  return v_rows = 1;
+end;
+$$;
+
+revoke all on function public.reserve_project_artifact_version(uuid) from public, anon;
+revoke all on function public.finalize_project_artifact_version(uuid, integer, jsonb) from public, anon;
+revoke all on function public.fail_project_artifact_version(uuid, integer) from public, anon;
+grant execute on function public.reserve_project_artifact_version(uuid) to authenticated;
+grant execute on function public.finalize_project_artifact_version(uuid, integer, jsonb) to authenticated;
+grant execute on function public.fail_project_artifact_version(uuid, integer) to authenticated;
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('project-artifacts', 'project-artifacts', false, 1048576,
+  array['text/html','text/css','text/javascript','application/json','text/markdown','text/plain','application/sql'])
+on conflict (id) do nothing;
+
+drop policy if exists project_artifacts_select_own on storage.objects;
+create policy project_artifacts_select_own on storage.objects for select to authenticated
+using (bucket_id = 'project-artifacts' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+drop policy if exists project_artifacts_insert_own on storage.objects;
+create policy project_artifacts_insert_own on storage.objects for insert to authenticated
+with check (bucket_id = 'project-artifacts' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+drop policy if exists project_artifacts_delete_own on storage.objects;
+create policy project_artifacts_delete_own on storage.objects for delete to authenticated
+using (bucket_id = 'project-artifacts' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+    then raise exception 'INVALID_ARTIFACT_DIGEST' using errcode = '22023'; end if;
+    if not exists (select 1 from storage.objects o where o.bucket_id = 'project-artifacts' and o.name = v_object_key)
+    then raise exception 'ARTIFACT_OBJECT_NOT_FOUND' using errcode = '22023'; end if;
     v_total := v_total + v_size;
     if v_total > 10485760 then raise exception 'PROJECT_ARTIFACTS_TOO_LARGE' using errcode = '22023'; end if;
   end loop;
