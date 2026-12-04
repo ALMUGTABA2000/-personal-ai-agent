@@ -1,0 +1,39 @@
+name: Validate project artifact persistence
+on:
+  push:
+    branches: ["feat/**", "fix/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  artifact-persistence:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: artifacts_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d artifacts_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare Supabase-compatible schema fixture
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d artifacts_test -v ON_ERROR_STOP=1 -f runtime/project-generator/tests/artifact_fixture.sql
+      - name: Apply draft migration in disposable PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d artifacts_test -v ON_ERROR_STOP=1 -f runtime/project-generator/migrations/0002_project_artifact_repository.sql
+      - name: Verify owner isolation and version lifecycle
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d artifacts_test -v ON_ERROR_STOP=1 -f runtime/project-generator/tests/artifact_repository_test.sql
