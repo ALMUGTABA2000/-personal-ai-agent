@@ -15,7 +15,7 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - name: Test artifact manager and Supabase adapter
-        run: deno test runtime/project-generator/artifact-manager_test.ts runtime/project-generator/supabase-adapter_test.ts runtime/project-generator/generate-and-persist.ts runtime/project-generator/generate-and-persist_test.ts runtime/project-generator/generate-and-persist_test.ts
-      - name: Type-check artifact manager and Supabase adapter
-        run: deno check runtime/project-generator/artifact-manager.ts runtime/project-generator/artifact-manager_test.ts runtime/project-generator/supabase-adapter.ts runtime/project-generator/supabase-adapter_test.ts
+      - name: Test artifact manager, adapter, and generation pipeline
+        run: deno test runtime/project-generator/artifact-manager_test.ts runtime/project-generator/supabase-adapter_test.ts runtime/project-generator/generate-and-persist_test.ts
+      - name: Type-check artifact persistence modules
+        run: deno check runtime/project-generator/artifact-manager.ts runtime/project-generator/artifact-manager_test.ts runtime/project-generator/supabase-adapter.ts runtime/project-generator/supabase-adapter_test.ts runtime/project-generator/generate-and-persist.ts runtime/project-generator/generate-and-persist_test.ts
