@@ -1,7 +1,7 @@
 import type { ArtifactRecord, ArtifactRepository, ArtifactStorage, DigestProvider } from "./artifact-manager.ts";
 
 type SupabaseArtifactClient = {
-  auth: { getUser(): Promise<{ data: { user: { id: string } | null }; error: unknown | null }> };
+  auth: { getUser(accessToken?: string): Promise<{ data: { user: { id: string } | null }; error: unknown | null }> };
   rpc(name: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: unknown | null }>;
   storage: { from(bucket: string): {
     upload(path: string, body: Uint8Array, options: { contentType: string; upsert: false }): Promise<{ error: unknown | null }>;
@@ -30,11 +30,12 @@ function asRecord(value: ArtifactRecord): Record<string, unknown> {
 export function createSupabaseArtifactPorts(
   client: SupabaseArtifactClient,
   bucket = "project-artifacts",
+  accessToken?: string,
 ): { storage: ArtifactStorage; repository: ArtifactRepository; digest: DigestProvider } {
   if (!bucket || bucket !== "project-artifacts") throw new Error("UNSUPPORTED_ARTIFACT_BUCKET");
 
   async function requireOwner(expectedOwnerId?: string): Promise<string> {
-    const { data, error } = await client.auth.getUser();
+    const { data, error } = await client.auth.getUser(accessToken);
     throwIfError(error, "AUTH_SESSION_CHECK_FAILED");
     const ownerId = data.user?.id;
     if (!ownerId) throw new Error("AUTHENTICATION_REQUIRED");
