@@ -82,11 +82,11 @@ begin
   v_count := jsonb_array_length(p_artifacts);
   if v_count < 1 or v_count > 100 then raise exception 'INVALID_ARTIFACT_COUNT' using errcode = '22023'; end if;
 
-  if not exists (
-    select 1 from public.project_artifact_versions v
-    where v.owner_id = v_owner and v.project_id = p_project_id
-      and v.version = p_version and v.status = 'reserved'
-  ) then
+  perform 1 from public.project_artifact_versions v
+  where v.owner_id = v_owner and v.project_id = p_project_id
+    and v.version = p_version and v.status = 'reserved'
+  for update;
+  if not found then
     raise exception 'VERSION_NOT_RESERVED' using errcode = '55000';
   end if;
   if not exists (
