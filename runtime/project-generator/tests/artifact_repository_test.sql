@@ -41,7 +41,17 @@ begin
     raise exception 'unsupported MIME type unexpectedly succeeded';
   exception when invalid_parameter_value then null;
   end;
-end $$;
+  v := public.reserve_project_artifact_version('22222222-2222-4222-8222-222222222222');
+  begin
+    perform public.finalize_project_artifact_version(
+      '22222222-2222-4222-8222-222222222222', v,
+      '[{"path":"missing.txt","object_key":"11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222/v4/missing.txt","mime_type":"text/plain","size_bytes":1,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","kind":"documentation"}]'::jsonb
+    );
+    raise exception 'missing Storage object unexpectedly succeeded';
+  exception when invalid_parameter_value then
+    if sqlerrm <> 'ARTIFACT_OBJECT_NOT_FOUND' then raise; end if;
+  end;
+end $;
 
 insert into storage.objects(bucket_id, name)
 values ('project-artifacts','11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222/v2/README.md');
