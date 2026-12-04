@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1";
+import { assertEquals, assertRejects } from "jsr:@std/assert@1";
 import { persistArtifactVersion, type ArtifactInput, type ArtifactRecord } from "./artifact-manager.ts";
 const owner = "11111111-1111-4111-8111-111111111111";
 const project = "22222222-2222-4222-8222-222222222222";
@@ -49,6 +49,13 @@ Deno.test("requires valid owner and project UUIDs", async () => {
   const h = harness();
   await assertRejects(() => persistArtifactVersion("not-owner", project, [file()], h.ports), Error, "INVALID_OWNER_ID");
   await assertRejects(() => persistArtifactVersion(owner, "not-project", [file()], h.ports), Error, "INVALID_PROJECT_ID");
+});
+Deno.test("rejects malformed runtime artifact values and unsupported metadata", async () => {
+  const h = harness();
+  await assertRejects(() => persistArtifactVersion(owner, project, [null as unknown as ArtifactInput], h.ports), Error, "INVALID_ARTIFACT_INPUT");
+  await assertRejects(() => persistArtifactVersion(owner, project, [{ ...file(), mimeType: "image/svg+xml" as ArtifactInput["mimeType"] }], h.ports), Error, "INVALID_ARTIFACT_MIME_TYPE");
+  await assertRejects(() => persistArtifactVersion(owner, project, [{ ...file(), kind: "executable" as ArtifactInput["kind"] }], h.ports), Error, "INVALID_ARTIFACT_KIND");
+  assertEquals(h.uploaded.length, 0);
 });
 Deno.test("rolls back only newly uploaded objects on metadata failure", async () => {
   const h = harness(true);

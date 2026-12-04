@@ -25,10 +25,12 @@ export type PersistResult = { projectId: string; version: number; artifactCount:
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SEGMENT = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;
+const MIME_TYPES = new Set(["text/html", "text/css", "text/javascript", "application/json", "text/markdown", "text/plain", "application/sql"]);
+const ARTIFACT_KINDS = new Set(["frontend", "backend", "database", "documentation", "test", "configuration"]);
 const MAX_FILES = 100, MAX_FILE_BYTES = 1048576, MAX_TOTAL_BYTES = 10485760;
 
 function assertId(value: string, label: string): void {
-  if (!UUID.test(value)) throw new Error("INVALID_" + label.toUpperCase());
+  if (typeof value !== "string" || !UUID.test(value)) throw new Error("INVALID_" + label.toUpperCase());
 }
 function validatePath(path: string): void {
   if (typeof path !== "string" || path.length < 1 || path.length > 240 || path.startsWith("/") || path.includes("\\") || path.includes("\0")) throw new Error("INVALID_ARTIFACT_PATH");
@@ -51,10 +53,13 @@ export async function persistArtifactVersion(
   let totalBytes = 0;
   const prepared: Array<{ input: ArtifactInput; bytes: Uint8Array; size: number; hash: string }> = [];
   for (const input of artifacts) {
+    if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("INVALID_ARTIFACT_INPUT");
     validatePath(input.path);
     if (seen.has(input.path)) throw new Error("DUPLICATE_ARTIFACT_PATH");
     seen.add(input.path);
     if (typeof input.content !== "string") throw new Error("INVALID_ARTIFACT_CONTENT");
+    if (typeof input.mimeType !== "string" || !MIME_TYPES.has(input.mimeType)) throw new Error("INVALID_ARTIFACT_MIME_TYPE");
+    if (typeof input.kind !== "string" || !ARTIFACT_KINDS.has(input.kind)) throw new Error("INVALID_ARTIFACT_KIND");
     const bytes = new TextEncoder().encode(input.content);
     if (bytes.byteLength > MAX_FILE_BYTES) throw new Error("ARTIFACT_TOO_LARGE");
     totalBytes += bytes.byteLength;
