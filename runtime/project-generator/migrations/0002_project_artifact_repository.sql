@@ -107,8 +107,6 @@ begin
 
     if v_path is null or length(v_path) < 1 or length(v_path) > 240
       or v_path !~ '^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*$'
-      or v_path ~ '(^|/)\\.($|/)'
-      or v_path ~ '(^|/)\\.\\.($|/)'
     then raise exception 'INVALID_ARTIFACT_PATH' using errcode = '22023'; end if;
 
     if v_object_key is null or v_object_key <> v_owner::text || '/' || p_project_id::text || '/v' || p_version::text || '/' || v_path
