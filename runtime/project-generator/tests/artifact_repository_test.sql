@@ -25,6 +25,15 @@ begin
     '[{"path":"README.md","object_key":"11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222/v2/README.md","mime_type":"text/markdown","size_bytes":5,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","kind":"documentation"}]'::jsonb
   );
   if result ->> 'version' <> '2' then raise exception 'finalize returned wrong version'; end if;
+  begin
+    perform public.finalize_project_artifact_version(
+      '22222222-2222-4222-8222-222222222222', 2,
+      '[{"path":"README.md","object_key":"11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222/v2/README.md","mime_type":"text/markdown","size_bytes":5,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","kind":"documentation"}]'::jsonb
+    );
+    raise exception 'completed version unexpectedly finalized twice';
+  exception when object_not_in_prerequisite_state then
+    if sqlerrm <> 'VERSION_NOT_RESERVED' then raise; end if;
+  end;
   select count(*) into docs from public.documents where source_type = 'project_artifact';
   if docs <> 1 then raise exception 'expected one document row, got %', docs; end if;
 
