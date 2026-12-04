@@ -78,7 +78,7 @@ begin
   if p_project_id is null or p_version is null or p_version < 1 then
     raise exception 'INVALID_PROJECT_VERSION' using errcode = '22023';
   end if;
-  if jsonb_typeof(p_artifacts) <> 'array' then raise exception 'INVALID_ARTIFACTS' using errcode = '22023'; end if;
+  if p_artifacts is null or jsonb_typeof(p_artifacts) is distinct from 'array' then raise exception 'INVALID_ARTIFACTS' using errcode = '22023'; end if;
   v_count := jsonb_array_length(p_artifacts);
   if v_count < 1 or v_count > 100 then raise exception 'INVALID_ARTIFACT_COUNT' using errcode = '22023'; end if;
 
@@ -111,11 +111,11 @@ begin
       or v_path ~ '(^|/)\\.\\.($|/)'
     then raise exception 'INVALID_ARTIFACT_PATH' using errcode = '22023'; end if;
 
-    if v_object_key <> v_owner::text || '/' || p_project_id::text || '/v' || p_version::text || '/' || v_path
+    if v_object_key is null or v_object_key <> v_owner::text || '/' || p_project_id::text || '/v' || p_version::text || '/' || v_path
     then raise exception 'INVALID_OBJECT_KEY' using errcode = '22023'; end if;
-    if v_mime not in ('text/html','text/css','text/javascript','application/json','text/markdown','text/plain','application/sql')
+    if v_mime is null or v_mime not in ('text/html','text/css','text/javascript','application/json','text/markdown','text/plain','application/sql')
     then raise exception 'INVALID_ARTIFACT_MIME_TYPE' using errcode = '22023'; end if;
-    if v_kind not in ('frontend','backend','database','documentation','test','configuration')
+    if v_kind is null or v_kind not in ('frontend','backend','database','documentation','test','configuration')
     then raise exception 'INVALID_ARTIFACT_KIND' using errcode = '22023'; end if;
     if v_size is null or v_size < 0 or v_size > 1048576
     then raise exception 'INVALID_ARTIFACT_SIZE' using errcode = '22023'; end if;
