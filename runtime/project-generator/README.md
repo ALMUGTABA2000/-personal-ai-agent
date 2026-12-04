@@ -27,6 +27,12 @@ deno test runtime/project-generator/project-generator_test.ts
 deno check runtime/project-generator/project-generator.ts runtime/project-generator/project-generator_test.ts
 ~~~
 
+## User-initiated generation
+
+The workspace includes a **مولّد المشاريع** tab. It requires an existing project owned by the signed-in user and calls the JWT-protected `project-generator` Edge Function. The function saves a new immutable artifact version and returns its manifest and storage summary. It does not run or deploy generated code.
+
+The endpoint is committed but not deployed. The private Storage bucket and repository migration are draft-only until tested in a disposable Supabase project and separately approved for deployment.
+
 ## Not yet implemented
 
 An owner-scoped persistence adapter and transactional version repository are implemented in the adjacent artifact-manager module. They remain behind a draft migration and are not connected to the background worker. A verified disposable sandbox host, test-result artifact retention, and a separate release approval gate are still required before automated execution or background-worker integration.
