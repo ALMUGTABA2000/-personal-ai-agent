@@ -41,6 +41,12 @@ deno check runtime/project-generator/artifact-manager.ts runtime/project-generat
 
 A separate CI workflow creates a disposable PostgreSQL fixture, applies the draft migration there, and tests version allocation, owner isolation, metadata finalization, MIME rejection, and Storage folder ownership.
 
+## User-authenticated Edge Function
+
+`supabase/functions/project-generator/index.ts` exposes a POST endpoint intended for an explicit user action. It requires a verified bearer JWT, confirms that the selected project belongs to the authenticated user, and uses the caller's public-key Supabase client to generate and persist a scaffold. It returns only the manifest and persistence summary; generated source is stored privately. The function does not run code, install packages, deploy, or create a project record.
+
+Deployment must keep `verify_jwt: true`. The function is committed but not deployed. The SQL migration and private Storage bucket must be applied to a disposable Supabase project before a real endpoint integration test.
+
 ## Remaining gates
 
 - Apply the migration only to a disposable Supabase project after reviewing the CI result.
