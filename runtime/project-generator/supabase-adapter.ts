@@ -2,7 +2,7 @@ import type { ArtifactRecord, ArtifactRepository, ArtifactStorage, DigestProvide
 
 type SupabaseArtifactClient = {
   auth: { getUser(): Promise<{ data: { user: { id: string } | null }; error: unknown | null }> };
-  rpc(name: string, args: Record<string, unknown>): Promise<{ data: unknown; error: unknown | null }>;
+  rpc(name: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: unknown | null }>;
   storage: { from(bucket: string): {
     upload(path: string, body: Uint8Array, options: { contentType: string; upsert: false }): Promise<{ error: unknown | null }>;
     remove(paths: string[]): Promise<{ error: unknown | null }>;
