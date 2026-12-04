@@ -69,6 +69,9 @@ const EXTERNAL_EFFECTS = new Set<SolutionEffect>([
 
 export function validateDigitalSolutionPlan(plan: DigitalSolutionPlan): SolutionPlanReview {
   const blockers: string[] = [];
+  if (!plan || typeof plan !== "object" || Array.isArray(plan)) {
+    return { valid: false, blockers: ["invalid_plan_object"], warnings: [], executionAllowed: false, productionDeploymentAllowed: false };
+  }
   const warnings: string[] = [];
   if (!ID.test(plan.id || "")) blockers.push("invalid_plan_id");
   if ((plan.title || "").trim().length < 4) blockers.push("title_too_short");
@@ -83,6 +86,7 @@ export function validateDigitalSolutionPlan(plan: DigitalSolutionPlan): Solution
 
   const ids = new Set<string>();
   for (const step of Array.isArray(plan.steps) ? plan.steps : []) {
+    if (!step || typeof step !== "object" || Array.isArray(step)) { blockers.push("invalid_step_object"); continue; }
     if (!ID.test(step.id || "")) blockers.push("invalid_step_id");
     if (ids.has(step.id)) blockers.push("duplicate_step_id:" + step.id);
     ids.add(step.id);
@@ -90,14 +94,17 @@ export function validateDigitalSolutionPlan(plan: DigitalSolutionPlan): Solution
     if ((step.title || "").trim().length < 3 || (step.objective || "").trim().length < 12) blockers.push("step_description_incomplete:" + step.id);
     if (!Array.isArray(step.acceptanceCriteria) || step.acceptanceCriteria.length === 0) blockers.push("acceptance_criteria_required:" + step.id);
     if (!Array.isArray(step.requiredCapabilities) || !step.requiredCapabilities.every((x) => CAPABILITY.test(x))) blockers.push("invalid_capabilities:" + step.id);
-    if (step.effects.some((effect) => EXTERNAL_EFFECTS.has(effect)) && !step.requiresOwnerApproval) blockers.push("external_effect_missing_owner_approval:" + step.id);
-    if (step.effects.includes("code_execution") && plan.executionMode !== "isolated_sandbox") blockers.push("code_execution_requires_isolated_sandbox:" + step.id);
+    if (!Array.isArray(step.effects)) blockers.push("invalid_effects:" + step.id);
+    const effects = Array.isArray(step.effects) ? step.effects : [];
+    if (effects.some((effect) => EXTERNAL_EFFECTS.has(effect)) && !step.requiresOwnerApproval) blockers.push("external_effect_missing_owner_approval:" + step.id);
+    if (effects.includes("code_execution") && plan.executionMode !== "isolated_sandbox") blockers.push("code_execution_requires_isolated_sandbox:" + step.id);
     for (const dependency of step.dependsOn || []) {
       if (dependency === step.id) blockers.push("self_dependency:" + step.id);
     }
   }
   for (const step of Array.isArray(plan.steps) ? plan.steps : []) {
-    for (const dependency of step.dependsOn || []) {
+    if (!step || typeof step !== "object" || Array.isArray(step)) continue;
+    for (const dependency of Array.isArray(step.dependsOn) ? step.dependsOn : []) {
       if (!ids.has(dependency)) blockers.push("missing_dependency:" + step.id + ":" + dependency);
     }
   }
@@ -107,7 +114,8 @@ export function validateDigitalSolutionPlan(plan: DigitalSolutionPlan): Solution
   const outgoing = new Map<string, string[]>();
   for (const id of ids) { indegree.set(id, 0); outgoing.set(id, []); }
   for (const step of Array.isArray(plan.steps) ? plan.steps : []) {
-    for (const dependency of new Set(step.dependsOn || [])) {
+    if (!step || typeof step !== "object" || Array.isArray(step)) continue;
+    for (const dependency of new Set(Array.isArray(step.dependsOn) ? step.dependsOn : [])) {
       if (!ids.has(dependency)) continue;
       indegree.set(step.id, (indegree.get(step.id) || 0) + 1);
       outgoing.get(dependency)!.push(step.id);
