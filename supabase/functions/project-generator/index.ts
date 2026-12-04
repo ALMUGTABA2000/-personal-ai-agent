@@ -38,7 +38,9 @@ Deno.serve(async (request: Request) => {
   try {
     const raw = await request.text();
     if (raw.length > 20000) return json({ error: "request_too_large" }, 413);
-    const body = JSON.parse(raw) as Record<string, unknown>;
+    let parsed: unknown;
+    try { parsed = JSON.parse(raw); } catch { return json({ error: "invalid_json" }, 400); }
+    const body = parsed as Record<string, unknown>;
     if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "invalid_request" }, 400);
     const projectId = typeof body.project_id === "string" ? body.project_id : "";
     if (!UUID.test(projectId)) return json({ error: "invalid_project_id" }, 400);
