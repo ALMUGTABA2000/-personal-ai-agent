@@ -254,13 +254,36 @@ async function integrations(){
  $('view').innerHTML='<div class="grid">'+stat('سجلات الربط',data.length,'حسابات مسجلة في قاعدة البيانات')+stat('مسارات OAuth',2,'Google وMicrosoft؛ التفعيل ينتظر مفاتيح المزودين')+stat('مزودات مقترحة',integrationCatalog.length,'قائمة تجهيز وليست اتصالات فعالة')+'</div>'+shell('مركز التكاملات','يمكن بدء ربط Google أو Microsoft بعد إعداد أسرار المزودين على الخادم. الربط الحالي يمنح هوية الحساب فقط، ولا يتيح إرسال بريد أو نشر محتوى.',cards||empty('لا توجد موصلات.'))+shell('متطلبات تفعيل الربط','حماية الحسابات والبيانات قبل تمكين أي إجراء خارجي.','<ul><li>تسجيل تطبيق OAuth لدى المزود والحصول على Client ID وClient Secret.</li><li>حفظ الأسرار في Supabase Secrets أو Vault فقط، وعدم وضعها في المتصفح أو GitHub.</li><li>تحديد أقل الصلاحيات اللازمة، مع فصل القراءة عن الإرسال والنشر.</li><li>إضافة مسار OAuth مع state وPKCE والتحقق من redirect URI وتدوير الرموز.</li><li>اختبار قراءة فقط أولاً، ثم طلب موافقة منفصلة قبل إرسال أو نشر أو إجراء مكالمة.</li></ul><p class="muted">لم يتم طلب كلمات مرورك أو رموز OTP، ولم يتم إجراء أي اتصال خارجي.</p>');
 }
 
+async function renderProjectArtifacts(projectId){
+ const container=$('project-artifact-list');
+ if(!container)return;
+ container.textContent='جارٍ تحميل الملفات المحفوظة…';
+ try{
+  const result=await db.from('documents').select('id,title,mime_type,size_bytes,metadata,created_at').eq('owner_id',user.id).eq('source_type','project_artifact').eq('metadata->>project_id',projectId).order('created_at',{ascending:false}).limit(100);
+  if(result.error)throw result.error;
+  const files=result.data||[];
+  if(!files.length){container.innerHTML=empty('لا توجد ملفات محفوظة لهذا المشروع بعد.');return}
+  const links=await Promise.all(files.map(async file=>{
+   const key=file.metadata?.object_key;
+   if(!key)return {file,url:null};
+   const signed=await db.storage.from('project-artifacts').createSignedUrl(key,60);
+   return {file,url:signed.error?null:signed.data?.signedUrl||null};
+  }));
+  const groups=new Map();
+  for(const item of links){const version=String(item.file.metadata?.version||'?');if(!groups.has(version))groups.set(version,[]);groups.get(version).push(item)}
+  container.innerHTML=[...groups.entries()].map(([version,items])=>'<article class="card" style="margin:12px 0"><b>الإصدار '+esc(version)+'</b>'+items.map(({file,url})=>'<div class="row"><div><b>'+esc(file.title)+'</b><div class="muted">'+esc(file.mime_type||'ملف نصي')+' · '+esc(file.size_bytes||0)+' بايت</div></div>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">تحميل / فتح</a>':'<span class="muted">الرابط غير متاح</span>')+'</div>').join('')+'</article>').join('');
+ }catch(error){container.innerHTML=empty('تعذر عرض الملفات: '+(error?.message||'تحقق من إعداد الترحيل والتخزين الخاص.'))}
+}
 async function projectGenerator(){
  const projects=await rows('projects','id,name,status');
  const options=projects.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('');
- const form='<form id="project-build-form"><label>المشروع الموجود<select name="project_id" required '+(projects.length?'':'disabled')+'>'+options+'</select></label><div class="formrow"><label>اسم المشروع البرمجي<input name="display_name" required maxlength="80" placeholder="مثال: إدارة المخزون"></label><label>المعرّف المختصر<input name="slug" required maxlength="40" pattern="[a-z][a-z0-9-]{1,39}" placeholder="inventory-app"></label></div><label>وصف المشروع<input name="description" required minlength="8" maxlength="500"></label><label>نوع البنية<select name="stack"><option value="static-web">موقع ويب تجريبي</option><option value="supabase-fullstack">واجهة + خلفية Supabase + قاعدة بيانات</option></select></label><button '+(projects.length?'':'disabled')+'>توليد الملفات وحفظ إصدار جديد</button></form><pre id="project-build-result" class="card" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;margin-top:14px">لم يبدأ التوليد بعد.</pre>';
- $('view').innerHTML=shell('مولّد المشاريع','ينشئ ملفات الواجهة والخلفية وقاعدة البيانات والتوثيق والاختبارات ويحفظها كإصدار خاص داخل المشروع المحدد. لا يشغّل الشيفرات ولا ينشرها.',form+(projects.length?'':'<p class="muted">أنشئ مشروعاً أولاً من تبويب المشاريع.'))+shell('حواجز الأمان','التوليد لا يثبت اعتماديات ولا ينفذ ملفات ولا يغيّر إعدادات الإنتاج. يجب تجهيز ترحيل تخزين الملفات ونشر الدالة project-generator قبل تفعيل الخدمة.','<p class="muted">إذا لم تكن بيئة التخزين والدالة قد نُشرتا بعد، سيظهر خطأ إعداد ولن تُنشأ ملفات جزئية.</p>');
+ const form='<form id="project-build-form"><label>المشروع الموجود<select id="project-build-project" name="project_id" required '+(projects.length?'':'disabled')+'>'+options+'</select></label><div class="formrow"><label>اسم المشروع البرمجي<input name="display_name" required maxlength="80" placeholder="مثال: إدارة المخزون"></label><label>المعرّف المختصر<input name="slug" required maxlength="40" pattern="[a-z][a-z0-9-]{1,39}" placeholder="inventory-app"></label></div><label>وصف المشروع<input name="description" required minlength="8" maxlength="500"></label><label>نوع البنية<select name="stack"><option value="static-web">موقع ويب تجريبي</option><option value="supabase-fullstack">واجهة + خلفية Supabase + قاعدة بيانات</option></select></label><button '+(projects.length?'':'disabled')+'>توليد الملفات وحفظ إصدار جديد</button></form><pre id="project-build-result" class="card" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto;margin-top:14px">لم يبدأ التوليد بعد.</pre><div id="project-artifact-list"></div>';
+ $('view').innerHTML=shell('مولّد المشاريع','ينشئ ملفات الواجهة والخلفية وقاعدة البيانات والتوثيق والاختبارات ويحفظها كإصدار خاص داخل المشروع المحدد. لا يشغّل الشيفرات ولا ينشرها.',form+(projects.length?'':'<p class="muted">أنشئ مشروعاً أولاً من تبويب المشاريع.'))+shell('حواجز الأمان','التوليد لا يثبت اعتماديات ولا ينفذ ملفات ولا يغيّر إعدادات الإنتاج. يجب تجهيز ترحيل تخزين الملفات ونشر الدالة project-generator قبل تفعيل الخدمة.','<p class="muted">إذا لم تكن بيئة التخزين والدالة قد نُشرتا بعد، سيظهر خطأ إعداد ولن تُنشأ ملفات جزئية. روابط الملفات الموقعة صالحة لمدة دقيقة واحدة.</p>');
  const formNode=$('project-build-form');
  if(!formNode)return;
+ const projectSelect=$('project-build-project');
+ projectSelect.addEventListener('change',()=>renderProjectArtifacts(projectSelect.value));
+ if(projectSelect.value)await renderProjectArtifacts(projectSelect.value);
  formNode.onsubmit=async e=>{
   e.preventDefault();
   const button=formNode.querySelector('button'), output=$('project-build-result'), data=new FormData(formNode);
@@ -272,6 +295,7 @@ async function projectGenerator(){
    if(!result.data?.ok)throw new Error(result.data?.error||'لم تكتمل عملية التوليد والحفظ.');
    output.textContent='تم إنشاء الملفات وحفظها بنجاح.\n\nالمشروع: '+result.data.manifest.displayName+'\nالبنية: '+result.data.manifest.stack+'\nعدد الملفات: '+result.data.artifact_count+'\nالإصدار: '+result.data.version+'\nالحجم: '+result.data.total_bytes+' بايت\n\nالملفات محفوظة في التخزين الخاص، ولم يتم تشغيلها أو نشرها.';
    msg('تم توليد ملفات المشروع وحفظ الإصدار '+result.data.version+'.');
+   await renderProjectArtifacts(request.project_id);
   }catch(error){
    output.textContent='تعذر إكمال التوليد: '+(error?.message||'خطأ غير معروف')+'\n\nتأكد من نشر دالة project-generator وتطبيق ترحيل تخزين الملفات في بيئة التطوير أولاً.';
    msg('تعذر توليد المشروع: '+(error?.message||'خطأ غير معروف'),true);
