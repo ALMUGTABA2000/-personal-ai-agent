@@ -34,7 +34,7 @@ jobs:
         run: deno check runtime/sandbox/sandbox-contract.ts runtime/sandbox/sandbox-runner.ts runtime/sandbox/docker-runtime.ts
       - name: Test approval-bound sandbox runner
         run: deno test runtime/sandbox/sandbox-runner_test.ts
-      - name: Type-check orchestrator
+      - name: Type-check project generator Edge Function\n        run: deno check supabase/functions/project-generator/index.ts\n      - name: Type-check orchestrator
         run: deno check supabase/functions/agent-orchestrator/index.ts
       - name: Type-check queue worker
         run: deno check supabase/functions/agent-queue-worker/index.ts
