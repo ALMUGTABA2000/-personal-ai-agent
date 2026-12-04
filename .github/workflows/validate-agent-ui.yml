@@ -30,6 +30,8 @@ jobs:
       - name: Verify GitHub bridge UI wiring
         run: |
           grep -q 'data-tab="github"' index.html
+          grep -q 'data-tab="project-generator"' index.html
+          grep -q "if(name==='project-generator')await projectGenerator()" app.js
           grep -q 'data-tab="integrations"' index.html
           grep -q "integrationCatalog" app.js
           grep -q "if(name==='integrations')await integrations()" app.js
