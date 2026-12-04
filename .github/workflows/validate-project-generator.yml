@@ -1,0 +1,24 @@
+name: Validate multi-stack project generator
+
+on:
+  push:
+    branches: ["feat/**", "fix/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  project-generator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Test generator contracts
+        run: deno test runtime/project-generator/project-generator_test.ts
+      - name: Type-check generator
+        run: deno check runtime/project-generator/project-generator.ts runtime/project-generator/project-generator_test.ts
