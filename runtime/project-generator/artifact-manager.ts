@@ -1,6 +1,6 @@
 /**
  * Owner-scoped artifact persistence contract.
- * Injected ports keep tests offline; ownerId must come from verified auth.
+ * The repository reserves versions atomically; ownerId must come from verified auth.
  */
 export type ArtifactInput = {
   path: string; content: string;
@@ -17,8 +17,9 @@ export interface ArtifactStorage {
   remove(key: string): Promise<void>;
 }
 export interface ArtifactRepository {
+  reserveVersion(ownerId: string, projectId: string): Promise<number>;
   saveBatch(records: ArtifactRecord[]): Promise<void>;
-  getLatestVersion(ownerId: string, projectId: string): Promise<number>;
+  failVersion(ownerId: string, projectId: string, version: number): Promise<void>;
 }
 export interface DigestProvider { sha256(bytes: Uint8Array): Promise<string>; }
 export type PersistResult = { projectId: string; version: number; artifactCount: number; totalBytes: number; records: ArtifactRecord[] };
@@ -40,7 +41,7 @@ function validatePath(path: string): void {
 }
 function encodePath(path: string): string { return path.split("/").map(encodeURIComponent).join("/"); }
 
-/** Stores one immutable version. Production repositories must allocate versions transactionally. */
+/** Uploads immutable objects then atomically commits all document metadata. */
 export async function persistArtifactVersion(
   ownerId: string, projectId: string, artifacts: ArtifactInput[],
   ports: { storage: ArtifactStorage; repository: ArtifactRepository; digest: DigestProvider },
@@ -69,7 +70,7 @@ export async function persistArtifactVersion(
     prepared.push({ input, bytes, size: bytes.byteLength, hash });
   }
 
-  const version = (await ports.repository.getLatestVersion(ownerId, projectId)) + 1;
+  const version = await ports.repository.reserveVersion(ownerId, projectId);
   if (!Number.isSafeInteger(version) || version < 1) throw new Error("INVALID_PROJECT_VERSION");
   const records: ArtifactRecord[] = prepared.map(({ input, size, hash }) => ({
     ownerId, projectId, version, path: input.path,
@@ -86,6 +87,7 @@ export async function persistArtifactVersion(
     await ports.repository.saveBatch(records);
   } catch (error) {
     await Promise.allSettled(uploaded.map((key) => ports.storage.remove(key)));
+    await Promise.allSettled([ports.repository.failVersion(ownerId, projectId, version)]);
     throw error;
   }
   return { projectId, version, artifactCount: records.length, totalBytes, records };
