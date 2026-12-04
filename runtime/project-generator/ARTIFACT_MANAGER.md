@@ -49,7 +49,7 @@ Deployment must keep `verify_jwt: true`. The function is committed but not deplo
 
 ## Workspace UI
 
-The Personal Agent workspace includes a dedicated project-generator tab. A signed-in user explicitly selects an existing project, chooses one of the supported stacks, and submits a build request. The browser calls the Edge Function with its current Supabase session; the owner ID is never accepted from the browser. The UI reports the stored version and file count only after the server confirms success.
+The Personal Agent workspace includes a dedicated project-generator tab. A signed-in user explicitly selects an existing project, chooses one of the supported stacks, and submits a build request. The browser calls the Edge Function with its current Supabase session; the owner ID is never accepted from the browser. The UI reports the stored version and file count only after the server confirms success. It then lists saved versions and creates one-minute signed download links for each file through the authenticated private Storage client.
 
 ## Remaining gates
 
