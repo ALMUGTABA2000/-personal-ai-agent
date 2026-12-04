@@ -7,9 +7,9 @@ const project = "22222222-2222-4222-8222-222222222222";
 
 function fakeClient(sessionOwner = owner) {
   const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
-  const uploads: string[] = [], removals: string[] = [];
+  const uploads: string[] = [], removals: string[] = [], authTokens: string[] = [];
   const client = {
-    auth: { async getUser() { return { data: { user: { id: sessionOwner } }, error: null }; } },
+    auth: { async getUser(accessToken?: string) { authTokens.push(accessToken || ""); return { data: { user: { id: sessionOwner } }, error: null }; } },
     async rpc(name: string, args: Record<string, unknown>) {
       calls.push({ name, args });
       if (name === "reserve_project_artifact_version") return { data: 7, error: null };
@@ -23,12 +23,12 @@ function fakeClient(sessionOwner = owner) {
       };
     } },
   };
-  return { client, calls, uploads, removals };
+  return { client, calls, uploads, removals, authTokens };
 }
 
 Deno.test("adapter uses authenticated session and transactional RPCs", async () => {
   const fake = fakeClient();
-  const ports = createSupabaseArtifactPorts(fake.client);
+  const ports = createSupabaseArtifactPorts(fake.client, "project-artifacts", "verified-test-token");
   assertEquals(await ports.repository.reserveVersion(owner, project), 7);
   const record: ArtifactRecord = {
     ownerId: owner, projectId: project, version: 7, path: "README.md",
@@ -39,6 +39,7 @@ Deno.test("adapter uses authenticated session and transactional RPCs", async () 
   await ports.repository.saveBatch([record]);
   assertEquals(fake.calls.map((call) => call.name), ["reserve_project_artifact_version", "finalize_project_artifact_version"]);
   assertEquals(fake.uploads, [record.objectKey]);
+  assertEquals(fake.authTokens.every((token) => token === "verified-test-token"), true);
   assertEquals((fake.calls[1].args.p_artifacts as Array<Record<string, unknown>>)[0].object_key, record.objectKey);
 });
 
