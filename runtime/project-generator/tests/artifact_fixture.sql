@@ -53,3 +53,4 @@ language sql immutable as $$
 $$;
 grant usage on schema storage to authenticated;
 grant insert, select, delete on storage.objects to authenticated;
+\ngrant usage, select on sequence storage.objects_id_seq to authenticated;\n
