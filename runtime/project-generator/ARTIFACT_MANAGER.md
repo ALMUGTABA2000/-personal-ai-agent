@@ -47,6 +47,10 @@ A separate CI workflow creates a disposable PostgreSQL fixture, applies the draf
 
 Deployment must keep `verify_jwt: true`. The function is committed but not deployed. The SQL migration and private Storage bucket must be applied to a disposable Supabase project before a real endpoint integration test.
 
+## Workspace UI
+
+The Personal Agent workspace includes a dedicated project-generator tab. A signed-in user explicitly selects an existing project, chooses one of the supported stacks, and submits a build request. The browser calls the Edge Function with its current Supabase session; the owner ID is never accepted from the browser. The UI reports the stored version and file count only after the server confirms success.
+
 ## Remaining gates
 
 - Apply the migration only to a disposable Supabase project after reviewing the CI result.
