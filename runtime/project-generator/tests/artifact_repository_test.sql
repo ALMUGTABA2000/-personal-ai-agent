@@ -5,7 +5,9 @@ insert into public.projects(id, owner_id, name) values
 ('22222222-2222-4222-8222-222222222222','11111111-1111-4111-8111-111111111111','Owner project'),
 ('44444444-4444-4444-8444-444444444444','33333333-3333-4333-8333-333333333333','Other project');
 
-insert into storage.objects(bucket_id, name) values ('project-artifacts','11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222/v2/README.md');
+-- Simulate a successful Storage upload before metadata finalization.
+insert into storage.objects(bucket_id, name)
+values ('project-artifacts','11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222/v2/README.md');
 
 set role authenticated;
 select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
@@ -39,8 +41,10 @@ begin
       '[{"path":"bad.bin","object_key":"11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222/v3/bad.bin","mime_type":"application/octet-stream","size_bytes":1,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","kind":"backend"}]'::jsonb
     );
     raise exception 'unsupported MIME type unexpectedly succeeded';
-  exception when invalid_parameter_value then null;
+  exception when invalid_parameter_value then
+    if sqlerrm <> 'INVALID_ARTIFACT_MIME_TYPE' then raise; end if;
   end;
+
   v := public.reserve_project_artifact_version('22222222-2222-4222-8222-222222222222');
   begin
     perform public.finalize_project_artifact_version(
@@ -51,10 +55,11 @@ begin
   exception when invalid_parameter_value then
     if sqlerrm <> 'ARTIFACT_OBJECT_NOT_FOUND' then raise; end if;
   end;
-end $;
+end $$;
 
+-- The authenticated owner may upload only into their own first-level folder.
 insert into storage.objects(bucket_id, name)
-values ('project-artifacts','11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222/v2/README.md');
+values ('project-artifacts','11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222/v5/notes.txt');
 
 do $$
 begin
