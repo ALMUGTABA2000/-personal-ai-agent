@@ -1,0 +1,21 @@
+name: Validate project artifact manager
+on:
+  push:
+    branches: ["feat/**", "fix/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  artifact-manager:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Test artifact manager
+        run: deno test runtime/project-generator/artifact-manager_test.ts
+      - name: Type-check artifact manager
+        run: deno check runtime/project-generator/artifact-manager.ts runtime/project-generator/artifact-manager_test.ts
